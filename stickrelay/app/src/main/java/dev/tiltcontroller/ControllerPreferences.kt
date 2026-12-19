@@ -4,21 +4,26 @@ import android.content.Context
 import dev.tiltcontroller.transport.DEFAULT_PC_PORT
 import dev.tiltcontroller.transport.PcEndpoint
 
+internal data class ControllerProfile(
+    val layout: ControlLayout = XboxLayout,
+    val tiltTarget: Control = Control.LS,
+    val settings: ControlSettings = ControlSettings(),
+)
+
 internal class ControllerPreferences(context: Context) {
     private val preferences = context.getSharedPreferences("controller", Context.MODE_PRIVATE)
 
-    fun loadSettings(): ControlSettings = decodeSettings(preferences.getString("controls.v1", null))
+    fun loadProfile() = ControllerProfile(
+        layout = preferences.getString("gamepad.layout", null)?.let(::decodeLayout) ?: XboxLayout,
+        tiltTarget = if (preferences.getString("gamepad.tiltTarget", null) == Control.RS.name) Control.RS else Control.LS,
+        settings = decodeSettings(preferences.getString("controls.v1", null)),
+    )
 
-    fun loadLayout(): ControlLayout = preferences.getString("gamepad.layout", null)?.let(::decodeLayout) ?: XboxLayout
-
-    fun loadTiltTarget(): Control =
-        if (preferences.getString("gamepad.tiltTarget", null) == Control.RS.name) Control.RS else Control.LS
-
-    fun saveEditor(layout: ControlLayout, target: Control, settings: ControlSettings) {
+    fun saveProfile(profile: ControllerProfile) {
         preferences.edit()
-            .putString("gamepad.layout", encodeLayout(layout))
-            .putString("gamepad.tiltTarget", target.name)
-            .putString("controls.v1", encodeSettings(settings))
+            .putString("gamepad.layout", encodeLayout(profile.layout))
+            .putString("gamepad.tiltTarget", profile.tiltTarget.name)
+            .putString("controls.v1", encodeSettings(profile.settings))
             .apply()
     }
 

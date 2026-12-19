@@ -53,4 +53,14 @@ class ControlSettingsTest {
         assertEquals(ControlSettings(), decodeSettings(null))
         assertEquals(ControlSettings(rtPulse = false), decodeSettings("lt=99,2;tilt=x;ms=-1;rtPulse=false"))
     }
+
+    @Test
+    fun `resized touch surfaces preserve response and direction`() {
+        val settings = ControlSettings(rt = Response(10, 70))
+        assertEquals(1f, Control.RT_ANALOG.inputAt(20f, 60f, 40, 200, settings).x, 0f)
+        assertEquals(.5f, Control.RT_ANALOG.inputAt(5f, 60f, 20, 100, settings).x, .001f)
+        assertEquals(Neutral, Control.LS.inputAt(100f, 50f, 200, 100, settings))
+        assertEquals(GamepadInput(1f), Control.LS.inputAt(180f, 50f, 200, 100, settings))
+        assertEquals(GamepadInput(1f, 1f), Control.DPAD.inputAt(99f, 1f, 100, 100, settings))
+    }
 }

@@ -26,8 +26,39 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import dev.tiltcontroller.transport.LinkStatus
+
+private val EditButtonWidth = 104.dp
+private val EditButtonHeight = 48.dp
+private val PcButtonWidth = 62.dp
+
+internal data class ToolbarPlacement(val bounds: ControlBounds?, val includesPc: Boolean)
+
+internal fun toolbarPlacement(
+    layout: ControlLayout,
+    viewport: Map<Control, ControlSize>,
+    cutouts: List<ControlBounds>,
+    widthPx: Float,
+    heightPx: Float,
+    density: Density,
+): ToolbarPlacement = with(density) {
+    fun freeBounds(width: Float) = editButtonBounds(
+        layout, ControlSize(width, EditButtonHeight.toPx(), widthPx, heightPx),
+        cutouts, viewport::getValue,
+    )
+
+    // Prefer a gap on the top row. If space is tight, move PC into the editor.
+    val width = (EditButtonWidth + PcButtonWidth).toPx()
+    val gap = 10.dp.toPx()
+    val spaced = freeBounds(width + 2 * gap)
+    val toolbar = if (spaced != null && spaced.y == 0f) {
+        spaced.copy(x = spaced.x + gap, width = width)
+    } else freeBounds(width)
+    val fallback = minOf(EditButtonWidth.toPx(), widthPx)
+    ToolbarPlacement(toolbar ?: freeBounds(fallback), includesPc = toolbar != null)
+}
 
 @Composable
 internal fun ControllerToolbar(

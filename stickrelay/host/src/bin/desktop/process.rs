@@ -121,3 +121,20 @@ fn parse(line: &str) -> Option<Update> {
         drops: fields.next()?.into(),
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn receiver_messages_preserve_usb_state_and_empty_peers() {
+        assert!(
+            matches!(parse("READY\t123456\ttrue"), Some(Update::Ready {pin, usb:true}) if pin=="123456")
+        );
+        assert!(
+            matches!(parse("STATUS\twaiting\t\t0\t3"), Some(Update::Status {peer,hz,drops,..}) if peer.is_empty() && hz=="0" && drops=="3")
+        );
+        assert!(parse("STATUS\tarmed").is_none());
+        assert!(parse("READY\t123456").is_none());
+    }
+}

@@ -1,3 +1,4 @@
+use crate::protocol::PairReply;
 use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
@@ -33,26 +34,22 @@ impl Pairing {
     pub fn request(
         &mut self,
         peer: SocketAddr,
-        bytes: &[u8],
+        code: u32,
         now: Instant,
         busy: bool,
-    ) -> Option<[u8; 10]> {
-        if bytes.len() != 14 || bytes[..2] != [5, 1] || now < self.next_attempt {
+    ) -> Option<PairReply> {
+        if now < self.next_attempt {
             return None;
         }
-        let mut reply = [0u8; 10];
-        reply[1..].copy_from_slice(&bytes[1..10]);
-        let code = u32::from_le_bytes(bytes[10..14].try_into().ok()?);
-        reply[0] = if code != self.pin {
+        if code != self.pin {
             self.next_attempt = now + Duration::from_millis(500);
-            6
-        } else if busy {
-            8
-        } else {
-            self.refresh(peer, now);
-            3
-        };
-        Some(reply)
+            return Some(PairReply::WrongPin);
+        }
+        if busy {
+            return Some(PairReply::Busy);
+        }
+        self.refresh(peer, now);
+        Some(PairReply::Accepted)
     }
 }
 
@@ -63,17 +60,18 @@ fn checks_code_address_expiry_busy_and_rate_limit() {
     let peer = "192.168.0.2:1111".parse().unwrap();
     let other = "192.168.0.2:1112".parse().unwrap();
     assert!(gate.allows("127.0.0.1:1234".parse().unwrap(), now));
-    let mut packet = [5, 1, 1, 2, 3, 4, 5, 6, 7, 8, 0, 0, 0, 0];
-    assert_eq!(gate.request(peer, &packet, now, false).unwrap()[0], 6);
+    assert_eq!(gate.request(peer, 0, now, false), Some(PairReply::WrongPin));
     assert!(!gate.allows(peer, now));
-    packet[10..].copy_from_slice(&123456_u32.to_le_bytes());
-    assert!(gate.request(peer, &packet, now, false).is_none());
+    assert!(gate.request(peer, 123456, now, false).is_none());
     let later = now + Duration::from_secs(1);
-    assert_eq!(gate.request(peer, &packet, later, true).unwrap()[0], 8);
+    assert_eq!(
+        gate.request(peer, 123456, later, true),
+        Some(PairReply::Busy)
+    );
     assert!(!gate.allows(peer, later));
     assert_eq!(
-        gate.request(peer, &packet, later, false).unwrap(),
-        [3, 1, 1, 2, 3, 4, 5, 6, 7, 8]
+        gate.request(peer, 123456, later, false),
+        Some(PairReply::Accepted)
     );
     assert!(gate.allows(peer, later));
     assert!(!gate.allows(other, later));

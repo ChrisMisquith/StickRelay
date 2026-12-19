@@ -9,6 +9,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     use std::time::{Duration, Instant};
     use tilt_controller_host::protocol::{ControllerState, Packet, Rumble, encode_ping};
 
+    fn transient(kind: ErrorKind) -> bool {
+        matches!(
+            kind,
+            ErrorKind::WouldBlock | ErrorKind::ConnectionReset | ErrorKind::ConnectionRefused
+        )
+    }
+
     const TICK: Duration = Duration::from_millis(5);
     const BUTTONS: [u16; 13] = [
         0x1000, 0x2000, 0x4000, 0x8000, 0x0005, 0x000a, 0x0100, 0x0200, 0x0040, 0x0080, 0x0010,
@@ -79,13 +86,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         };
         match socket.send(&state.encode()) {
             Ok(_) => sent += 1,
-            Err(error)
-                if matches!(
-                    error.kind(),
-                    ErrorKind::WouldBlock
-                        | ErrorKind::ConnectionReset
-                        | ErrorKind::ConnectionRefused
-                ) => {}
+            Err(error) if transient(error.kind()) => {}
             Err(error) => return Err(error.into()),
         }
         if frame.is_multiple_of(10) {
@@ -94,14 +95,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         for _ in 0..8 {
             let len = match socket.recv(&mut received) {
                 Ok(len) => len,
-                Err(error)
-                    if matches!(
-                        error.kind(),
-                        ErrorKind::WouldBlock
-                            | ErrorKind::ConnectionReset
-                            | ErrorKind::ConnectionRefused
-                    ) =>
-                {
+                Err(error) if transient(error.kind()) => {
                     break;
                 }
                 Err(error) => return Err(error.into()),

@@ -60,12 +60,9 @@ class MainActivity : ComponentActivity(), SensorEventListener {
             controllerState = value
             publishInput()
         }
-    private var savedLayout by mutableStateOf(XboxLayout)
-    private var savedTiltTarget by mutableStateOf(Control.LS)
-    private var draft by mutableStateOf<ControlLayout?>(null)
-    private var draftTiltTarget by mutableStateOf<Control?>(null)
-    private var settings by mutableStateOf(ControlSettings())
-    private var draftSettings by mutableStateOf(ControlSettings())
+    private var saved by mutableStateOf(ControllerProfile())
+    private var draft by mutableStateOf<ControllerProfile?>(null)
+    private val settings get() = saved.settings
     private var settingsControl by mutableStateOf<Control?>(null)
     private val leftPulse = FullPressurePulse()
     private val rightPulse = FullPressurePulse()
@@ -92,31 +89,35 @@ class MainActivity : ComponentActivity(), SensorEventListener {
             }
         }
         enterFullscreen()
-        settings = preferences.loadSettings()
-        draftSettings = savedInstanceState?.getString("controls.draft")?.let(::decodeSettings) ?: settings
-        savedLayout = preferences.loadLayout()
-        savedTiltTarget = preferences.loadTiltTarget()
+        saved = preferences.loadProfile()
         savedPc = preferences.loadPc()
         // Only USB can resume after recreation without an in-memory Wi-Fi PIN.
         requestedPc = savedPc?.takeIf { it.wired && savedInstanceState?.getBoolean("gamepad.pcRequested") == true }
-        state = ControllerState(sensorAvailable = rotationSensor != null, tiltTarget = savedTiltTarget)
-        draft = savedInstanceState?.getString("gamepad.draft")?.let(::decodeLayout)
-        draftTiltTarget = savedInstanceState?.getString("gamepad.tiltTarget")?.let {
-            if (it == Control.RS.name) Control.RS else Control.LS
+        state = ControllerState(sensorAvailable = rotationSensor != null, tiltTarget = saved.tiltTarget)
+        draft = savedInstanceState?.getString("gamepad.draft")?.let { layout ->
+            val target = savedInstanceState.getString("gamepad.tiltTarget") ?: saved.tiltTarget.name
+            ControllerProfile(
+                layout = decodeLayout(layout),
+                tiltTarget = if (target == Control.RS.name) Control.RS else Control.LS,
+                settings = savedInstanceState.getString("controls.draft")?.let(::decodeSettings) ?: settings,
+            )
         }
         setContent {
-            CompositionLocalProvider(LocalControlSettings provides if (draft == null) settings else draftSettings) {
-                GamepadScreen()
+            val profile = draft ?: saved
+            MaterialTheme(colorScheme = Cockpit) {
+                CompositionLocalProvider(LocalControlSettings provides profile.settings) {
+                    GamepadScreen(profile)
+                }
             }
         }
     }
 
     @Composable
-    private fun GamepadScreen() {
+    private fun GamepadScreen(profile: ControllerProfile) {
         ControllerScreen(
             state = state,
-            layout = draft ?: savedLayout,
-            tiltTarget = draftTiltTarget ?: savedTiltTarget,
+            layout = profile.layout,
+            tiltTarget = profile.tiltTarget,
             editing = draft != null,
             connectionStatus = pcStatus,
             onConnection = {
@@ -126,21 +127,17 @@ class MainActivity : ComponentActivity(), SensorEventListener {
             },
             onSettings = { settingsControl = it ?: Control.RT_ANALOG },
             onEdit = {
-                draftSettings = settings
-                draft = savedLayout
+                draft = saved
                 state = state.releaseAll()
-                draftTiltTarget = savedTiltTarget
                 syncRumble()
             },
-            onChangeLayout = { draft = it },
-            onChangeTiltTarget = { draftTiltTarget = it },
+            onChangeLayout = { draft = draft?.copy(layout = it) },
+            onChangeTiltTarget = { draft = draft?.copy(tiltTarget = it) },
             onDrivingLayout = {
-                draft = preferences.drivingLayout()
-                draftTiltTarget = Control.LS
+                draft = draft?.copy(layout = preferences.drivingLayout(), tiltTarget = Control.LS)
             },
             onCancel = {
                 draft = null
-                draftTiltTarget = null
                 publishInput()
                 syncRumble()
             },
@@ -150,43 +147,39 @@ class MainActivity : ComponentActivity(), SensorEventListener {
             onInput = ::receiveInput,
         )
         if (draft != null && settingsControl != null) {
-            MaterialTheme(colorScheme = Cockpit) {
-                ControlSettingsDialog(
-                    selected = settingsControl,
-                    initial = draftSettings,
-                    hasVibrator = rumble.hasVibrator,
-                    adjustableStrength = rumble.adjustableStrength,
-                    onApply = {
-                        draftSettings = it
-                        settingsControl = null
-                    },
-                    onDismiss = { settingsControl = null },
-                )
-            }
+            ControlSettingsDialog(
+                selected = settingsControl,
+                initial = profile.settings,
+                hasVibrator = rumble.hasVibrator,
+                adjustableStrength = rumble.adjustableStrength,
+                onApply = {
+                    draft = draft?.copy(settings = it)
+                    settingsControl = null
+                },
+                onDismiss = { settingsControl = null },
+            )
         }
         val endpoint = savedPc
         if (showPcDialog && endpoint != null) {
-            MaterialTheme(colorScheme = Cockpit) {
-                PcConnectionDialog(
-                    initial = endpoint,
-                    status = pcStatus,
-                    canDisconnect = requestedPc != null,
-                    searching = discoveryRunning,
-                    discovered = discoveredPcs,
-                    searchedPort = searchedPort,
-                    onSearch = ::findPcs,
-                    onConnect = ::connectPc,
-                    onDisconnect = {
-                        requestedPc = null
-                        transport.stop()
-                    },
-                    onDismiss = {
-                        showPcDialog = false
-                        publishInput()
-                        syncRumble()
-                    },
-                )
-            }
+            PcConnectionDialog(
+                initial = endpoint,
+                status = pcStatus,
+                canDisconnect = requestedPc != null,
+                searching = discoveryRunning,
+                discovered = discoveredPcs,
+                searchedPort = searchedPort,
+                onSearch = ::findPcs,
+                onConnect = ::connectPc,
+                onDisconnect = {
+                    requestedPc = null
+                    transport.stop()
+                },
+                onDismiss = {
+                    showPcDialog = false
+                    publishInput()
+                    syncRumble()
+                },
+            )
         }
     }
 
@@ -255,10 +248,10 @@ class MainActivity : ComponentActivity(), SensorEventListener {
 
     override fun onSaveInstanceState(outState: Bundle) {
         draft?.let {
-            outState.putString("gamepad.draft", encodeLayout(it))
-            outState.putString("controls.draft", encodeSettings(draftSettings))
+            outState.putString("gamepad.draft", encodeLayout(it.layout))
+            outState.putString("controls.draft", encodeSettings(it.settings))
+            outState.putString("gamepad.tiltTarget", it.tiltTarget.name)
         }
-        draftTiltTarget?.let { outState.putString("gamepad.tiltTarget", it.name) }
         outState.putBoolean("gamepad.pcRequested", requestedPc != null)
         super.onSaveInstanceState(outState)
     }
@@ -297,19 +290,16 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     }
 
     private fun saveLayout() {
-        savedLayout = draft ?: return
-        savedTiltTarget = draftTiltTarget ?: savedTiltTarget
-        settings = draftSettings
-        preferences.saveEditor(savedLayout, savedTiltTarget, settings)
+        saved = draft ?: return
+        preferences.saveProfile(saved)
         draft = null
-        draftTiltTarget = null
-        state = state.copy(tiltTarget = savedTiltTarget)
+        state = state.copy(tiltTarget = saved.tiltTarget)
         syncRumble()
         updateSensor()
     }
 
     private fun updateSensor() {
-        if (Control.TILT !in savedLayout) {
+        if (Control.TILT !in saved.layout) {
             if (listening) stopSensor()
         } else if (!listening) {
             val sensor = rotationSensor ?: return

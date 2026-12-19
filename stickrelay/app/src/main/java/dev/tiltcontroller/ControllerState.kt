@@ -118,3 +118,28 @@ internal data class ControllerState(
 internal fun steeringAt(position: Float) = position.coerceIn(0f, 1f) * 2f - 1f
 internal fun pedalAt(position: Float, response: Response = TriggerResponse) =
     response.apply(100f - position * 100f)
+
+// Drawing and touch input must agree on the maximum thumb travel.
+internal const val STICK_TRAVEL = .29f
+
+internal fun Control.inputAt(
+    x: Float,
+    y: Float,
+    width: Int,
+    height: Int,
+    settings: ControlSettings,
+): GamepadInput {
+    val w = width.coerceAtLeast(1)
+    val h = height.coerceAtLeast(1)
+    return when (kind) {
+        InputKind.STICK -> stickInput(
+            (x - width / 2f) / (w * STICK_TRAVEL),
+            (height / 2f - y) / (h * STICK_TRAVEL),
+            settings.response(this),
+        )
+        InputKind.DPAD -> dpadInput(x / w * 2f - 1f, 1f - y / h * 2f)
+        InputKind.STEERING -> GamepadInput(steeringAt(x / w))
+        InputKind.TRIGGER -> GamepadInput(pedalAt(y / h, settings.response(this)))
+        else -> GamepadInput(1f)
+    }
+}

@@ -3,10 +3,7 @@ package dev.tiltcontroller
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,8 +16,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -31,18 +26,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -51,7 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 
-private fun Control.accent(): Color = when (this) {
+internal fun Control.accent(): Color = when (this) {
     Control.B -> Color(0xFFFFA39E)
     Control.X -> Color(0xFF99C6FF)
     Control.Y -> Color(0xFFFFD482)
@@ -115,8 +105,7 @@ internal fun ControllerControl(
     }
 }
 
-private val FaceButtons = setOf(Control.A, Control.B, Control.X, Control.Y)
-private const val STICK_TRAVEL = .29f
+internal val FaceButtons = setOf(Control.A, Control.B, Control.X, Control.Y)
 
 @Composable
 private fun Stick(control: Control, value: GamepadInput, accent: Color, tiltDriven: Boolean) {
@@ -231,7 +220,7 @@ private fun Track(control: Control, value: Float, accent: Color, horizontal: Boo
 }
 
 @Composable
-private fun ControlLabel(
+internal fun ControlLabel(
     text: String,
     width: Dp,
     height: Dp,
@@ -349,159 +338,6 @@ private fun TiltButton(
                             limit = 19f,
                         )
                     }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun Modifier.playInput(control: Control, value: GamepadInput, onInput: (GamepadInput, Boolean) -> Unit): Modifier {
-    val update by rememberUpdatedState(onInput)
-    val settings = LocalControlSettings.current
-    return pointerInput(control, settings) {
-        awaitEachGesture {
-            val down = awaitFirstDown()
-            if (control.kind == InputKind.DPAD &&
-                (down.position.x < 0f || down.position.x >= size.width ||
-                    down.position.y < 0f || down.position.y >= size.height)
-            ) return@awaitEachGesture
-            down.consume()
-            fun inputAt(point: Offset): GamepadInput {
-                val x = point.x / size.width.coerceAtLeast(1)
-                val y = point.y / size.height.coerceAtLeast(1)
-                return when (control.kind) {
-                    InputKind.STICK -> {
-                        val travelX = size.width.coerceAtLeast(1) * STICK_TRAVEL
-                        val travelY = size.height.coerceAtLeast(1) * STICK_TRAVEL
-                        stickInput(
-                            (point.x - size.width / 2f) / travelX,
-                            (size.height / 2f - point.y) / travelY,
-                            settings.response(control),
-                        )
-                    }
-                    InputKind.DPAD -> dpadInput(x * 2f - 1f, 1f - y * 2f)
-                    InputKind.STEERING -> GamepadInput(steeringAt(x))
-                    InputKind.TRIGGER -> GamepadInput(pedalAt(y, settings.response(control)))
-                    else -> GamepadInput(1f)
-                }
-            }
-            try {
-                var previous = inputAt(down.position)
-                update(previous, true)
-                while (true) {
-                    val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                    if (!change.pressed || change.isConsumed) break
-                    change.consume()
-                    val next = inputAt(change.position)
-                    if (next != previous) {
-                        update(next, true)
-                        previous = next
-                    }
-                }
-            } finally {
-                update(Neutral, false)
-            }
-        }
-    }.semantics(mergeDescendants = true) {
-        contentDescription = control.nameInMenu
-        stateDescription = when (control.kind) {
-            InputKind.STICK, InputKind.DPAD -> "X ${(value.x * 100).roundToInt()}, Y ${(value.y * 100).roundToInt()}"
-            InputKind.TRIGGER, InputKind.STEERING -> "${(value.x * 100).roundToInt()}%"
-            else -> if (value == Neutral) "Released" else "Pressed"
-        }
-        if (control.kind == InputKind.BUTTON) {
-            role = Role.Button
-            onClick(label = if (value == Neutral) "Press" else "Release") {
-                onInput(if (value == Neutral) GamepadInput(1f) else Neutral, false)
-                true
-            }
-        } else if (control.kind == InputKind.TRIGGER || control.kind == InputKind.STEERING) {
-            val range = if (control.kind == InputKind.TRIGGER) 0f..1f else -1f..1f
-            progressBarRangeInfo = ProgressBarRangeInfo(value.x, range)
-            setProgress {
-                onInput(GamepadInput(it.coerceIn(range)), false)
-                true
-            }
-            customActions = listOf(CustomAccessibilityAction("Release") {
-                onInput(Neutral, false)
-                true
-            })
-        }
-    }
-}
-
-@Composable
-internal fun ControlPreviewIcon(control: Control, size: Dp, enabled: Boolean) {
-    val accent = if (enabled) control.accent() else control.accent().copy(alpha = .45f)
-    val surfaceColor = if (enabled) Cockpit.surfaceVariant else Cockpit.surfaceVariant.copy(alpha = .5f)
-    when (control.kind) {
-        InputKind.STICK -> Canvas(Modifier.size(size)) {
-            val radius = this.size.minDimension * .46f
-            drawCircle(surfaceColor, radius)
-            drawCircle(accent.copy(alpha = if (enabled) .75f else .4f), radius, style = Stroke(1.3.dp.toPx()))
-            val offset = if (control == Control.LS) Offset(-radius * .22f, -radius * .12f) else Offset(radius * .22f, radius * .12f)
-            drawCircle(accent.copy(alpha = if (enabled) .32f else .2f), radius * .36f, center + offset)
-            drawCircle(accent, radius * .36f, center + offset, style = Stroke(1.2.dp.toPx()))
-        }
-        InputKind.DPAD -> Canvas(Modifier.size(size)) {
-            val arm = this.size.minDimension * .28f
-            val step = arm * 1.1f
-            val r = CornerRadius(arm * .22f)
-            drawRoundRect(surfaceColor, center - Offset(arm / 2f, arm / 2f), Size(arm, arm), r)
-            drawRoundRect(accent, center + Offset(0f, -step) - Offset(arm / 2f, arm / 2f), Size(arm, arm), r)
-            drawRoundRect(surfaceColor, center + Offset(0f, step) - Offset(arm / 2f, arm / 2f), Size(arm, arm), r)
-            drawRoundRect(surfaceColor, center + Offset(-step, 0f) - Offset(arm / 2f, arm / 2f), Size(arm, arm), r)
-            drawRoundRect(surfaceColor, center + Offset(step, 0f) - Offset(arm / 2f, arm / 2f), Size(arm, arm), r)
-        }
-        InputKind.TRIGGER -> Canvas(Modifier.size(size * .72f, size)) {
-            val r = CornerRadius(this.size.width * .28f)
-            drawRoundRect(surfaceColor, Offset.Zero, this.size, r)
-            val fillH = this.size.height * .55f
-            drawRoundRect(accent.copy(alpha = if (enabled) .45f else .2f), Offset(0f, this.size.height - fillH), Size(this.size.width, fillH), r)
-            drawRoundRect(accent.copy(alpha = if (enabled) .75f else .35f), Offset.Zero, this.size, r, style = Stroke(1.2.dp.toPx()))
-        }
-        InputKind.STEERING -> Canvas(Modifier.size(size * 1.3f, size * .56f)) {
-            val r = CornerRadius(this.size.height * .32f)
-            drawRoundRect(surfaceColor, Offset.Zero, this.size, r)
-            drawRect(accent.copy(alpha = if (enabled) .35f else .15f), Offset(center.x, 0f), Size(this.size.width * .32f, this.size.height))
-            val markerX = center.x + this.size.width * .32f
-            drawLine(accent, Offset(markerX, 0f), Offset(markerX, this.size.height), 1.8.dp.toPx())
-            drawRoundRect(accent.copy(alpha = if (enabled) .65f else .35f), Offset.Zero, this.size, r, style = Stroke(1.2.dp.toPx()))
-        }
-        InputKind.TILT -> Canvas(Modifier.size(size)) {
-            val radius = this.size.minDimension * .42f
-            val line = (this.size.minDimension * .11f).coerceAtLeast(1.6.dp.toPx())
-            rotate(-16f) {
-                drawCircle(accent, radius, style = Stroke(line))
-                drawLine(accent, center, center + Offset(-.97f, -.24f) * radius, line, StrokeCap.Round)
-                drawLine(accent, center, center + Offset(.97f, -.24f) * radius, line, StrokeCap.Round)
-                drawLine(accent, center, center + Offset(0f, 1f) * radius, line, StrokeCap.Round)
-            }
-        }
-        InputKind.BUTTON -> {
-            val isFace = control in FaceButtons
-            val badgeWidth = if (isFace) size else size * 1.34f
-            Surface(
-                modifier = Modifier.size(badgeWidth, if (isFace) size else size * .78f),
-                shape = if (isFace) CircleShape else RoundedCornerShape(30),
-                color = surfaceColor,
-                border = BorderStroke(1.2.dp, accent.copy(alpha = if (enabled) .75f else .35f)),
-            ) {
-                BoxWithConstraints(contentAlignment = Alignment.Center) {
-                    val label = when (control) {
-                        Control.LS_CLICK -> "L3"
-                        Control.RS_CLICK -> "R3"
-                        else -> control.label
-                    }
-                    ControlLabel(
-                        label,
-                        width = maxWidth * .84f,
-                        height = maxHeight * .82f,
-                        color = accent,
-                        limit = 22f,
-                        fontWeight = FontWeight.SemiBold,
-                    )
                 }
             }
         }

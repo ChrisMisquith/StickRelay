@@ -8,12 +8,20 @@ internal object GamepadWire {
     const val STATE_SIZE = 16
     const val TIMESTAMP_SIZE = 10
     const val RUMBLE_SIZE = 4
+    const val PAIR_SIZE = TIMESTAMP_SIZE + 4
 
     private const val VERSION: Byte = 1
     private const val STATE: Byte = 0x01
     private const val PING: Byte = 0x02
     private const val PONG: Byte = 0x03
     private const val RUMBLE: Byte = 0x04
+
+    private const val PAIR: Byte = 0x05
+    private const val WRONG_PIN: Byte = 0x06
+    private const val DISCOVER: Byte = 0x07
+    private const val BUSY: Byte = 0x08
+
+    enum class Reply { ACCEPTED, WRONG_PIN, BUSY }
 
     data class Rumble(val largeMotor: Int, val smallMotor: Int)
 
@@ -59,40 +67,48 @@ internal object GamepadWire {
             button(state, Control.GUIDE, 0x0400) or
             button(state, Control.A, 0x1000) or button(state, Control.B, 0x2000) or
             button(state, Control.X, 0x4000) or button(state, Control.Y, 0x8000)
-
     }
 
     fun writePing(timestampUs: ULong, bytes: ByteArray) {
         require(bytes.size == TIMESTAMP_SIZE)
-        bytes[0] = PING
+        writeHeader(PING, timestampUs, bytes)
+    }
+
+    fun writeDiscovery(nonce: ULong, bytes: ByteArray) {
+        require(bytes.size == TIMESTAMP_SIZE)
+        writeHeader(DISCOVER, nonce, bytes)
+    }
+
+    fun writePairing(nonce: ULong, pin: Int, bytes: ByteArray) {
+        require(bytes.size == PAIR_SIZE)
+        writeHeader(PAIR, nonce, bytes)
+        for (i in 0 until 4) bytes[TIMESTAMP_SIZE + i] = (pin ushr (8 * i)).toByte()
+    }
+
+    private fun writeHeader(kind: Byte, nonce: ULong, bytes: ByteArray) {
+        bytes[0] = kind
         bytes[1] = VERSION
-        for (i in 0 until 8) bytes[2 + i] = (timestampUs shr (8 * i)).toByte()
+        for (i in 0 until 8) bytes[2 + i] = (nonce shr (8 * i)).toByte()
     }
 
-    fun readPong(bytes: ByteArray, length: Int = bytes.size): ULong? {
-        if (!hasHeader(bytes, length, TIMESTAMP_SIZE, PONG)) return null
-        var timestamp = 0uL
+    // Reject delayed replies without modifying the receive buffer or boxing a timestamp.
+    fun reply(bytes: ByteArray, length: Int, nonce: ULong): Reply? {
+        if (length != TIMESTAMP_SIZE || bytes.size < length || bytes[1] != VERSION) return null
         for (i in 0 until 8) {
-            timestamp = timestamp or (bytes[2 + i].toUByte().toULong() shl (8 * i))
+            if (bytes[2 + i] != (nonce shr (8 * i)).toByte()) return null
         }
-        return timestamp
-    }
-
-    fun matchesPong(bytes: ByteArray, length: Int, timestampUs: ULong): Boolean {
-        if (!hasHeader(bytes, length, TIMESTAMP_SIZE, PONG)) return false
-        for (i in 0 until 8) {
-            if (bytes[2 + i] != (timestampUs shr (8 * i)).toByte()) return false
+        return when (bytes[0]) {
+            PONG -> Reply.ACCEPTED
+            WRONG_PIN -> Reply.WRONG_PIN
+            BUSY -> Reply.BUSY
+            else -> null
         }
-        return true
     }
 
     fun readRumble(bytes: ByteArray, length: Int = bytes.size): Rumble? {
-        if (!hasHeader(bytes, length, RUMBLE_SIZE, RUMBLE)) return null
+        if (length != RUMBLE_SIZE || bytes.size < length || bytes[0] != RUMBLE || bytes[1] != VERSION) return null
         return Rumble(bytes[2].toUByte().toInt(), bytes[3].toUByte().toInt())
     }
-
-    private fun hasHeader(bytes: ByteArray, length: Int, expected: Int, kind: Byte): Boolean =
-        length == expected && bytes.size >= length && bytes[0] == kind && bytes[1] == VERSION
 
     private fun button(state: ControllerState, control: Control, mask: Int): Int =
         if (state[control].x > 0f) mask else 0

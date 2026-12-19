@@ -84,6 +84,10 @@ impl Session {
         self.last_sender.map(|(peer, _)| peer)
     }
 
+    fn active_peer(&self) -> Option<SocketAddr> {
+        self.last_state_at.and_then(|_| self.peer())
+    }
+
     fn watchdog(&self) -> &'static str {
         if self.last_state_at.is_some() {
             "armed"
@@ -93,6 +97,16 @@ impl Session {
             "waiting"
         }
     }
+}
+
+// Keep only the newest report when ViGEm is temporarily unavailable.
+// Neutral reports replace queued input as soon as the watchdog fires.
+fn submit(
+    gamepad: &mut impl Gamepad,
+    state: ControllerState,
+    now: Instant,
+) -> io::Result<Option<(ControllerState, Instant)>> {
+    Ok((!gamepad.update(state)?).then(|| (state, now + REPORT_RETRY)))
 }
 
 pub fn run(
@@ -115,56 +129,41 @@ pub fn run(
     while !stop.load(Ordering::Relaxed) {
         let now = Instant::now();
         if session.expire(now) {
-            let neutral = ControllerState::default();
-            pending = if gamepad.update(neutral)? {
-                None
-            } else {
-                Some((neutral, now + REPORT_RETRY))
-            };
+            pending = submit(gamepad, ControllerState::default(), now)?;
         }
 
         let datagram = receive(socket, &mut buffer)?;
         if let Some((len, peer)) = datagram {
-            let bytes = &buffer[..len];
-            if len == 10 && bytes[..2] == [7, 1] {
-                buffer[0] = 3;
-                let _ = socket.send_to(&buffer[..10], peer);
-            } else if let Some(gate) = pairing.as_mut()
-                && len == 14
-                && bytes[..2] == [5, 1]
-            {
-                let busy = session.last_state_at.is_some() && session.peer() != Some(peer);
-                if let Some(reply) = gate.request(peer, bytes, now, busy) {
-                    let _ = socket.send_to(&reply, peer);
+            let allowed = pairing.as_ref().is_none_or(|gate| gate.allows(peer, now));
+            match Packet::decode(&buffer[..len]) {
+                Some(Packet::Discover(nonce)) => {
+                    let _ = socket.send_to(&encode_pong(nonce), peer);
                 }
-            } else if pairing.as_ref().is_none_or(|p| p.allows(peer, now)) {
-                match Packet::decode(bytes) {
-                    Some(Packet::State(state)) if session.accept(peer, state.seq, now) => {
-                        accepted += 1;
-                        pending = if gamepad.update(state)? {
-                            None
-                        } else {
-                            Some((state, now + REPORT_RETRY))
-                        };
+                Some(Packet::Pair { nonce, pin }) => {
+                    let busy = session.active_peer().is_some_and(|owner| owner != peer);
+                    if let Some(gate) = pairing.as_mut()
+                        && let Some(reply) = gate.request(peer, pin, now, busy)
+                    {
+                        let _ = socket.send_to(&reply.encode(nonce), peer);
                     }
-                    Some(Packet::Ping(timestamp)) => {
-                        if let Some(gate) = pairing.as_mut() {
-                            gate.refresh(peer, now);
-                        }
-                        let _ = socket.send_to(&encode_pong(timestamp), peer);
-                    }
-                    _ => {}
                 }
+                Some(Packet::State(state)) if allowed && session.accept(peer, state.seq, now) => {
+                    accepted += 1;
+                    pending = submit(gamepad, state, now)?;
+                }
+                Some(Packet::Ping(timestamp)) if allowed => {
+                    if let Some(gate) = pairing.as_mut() {
+                        gate.refresh(peer, now);
+                    }
+                    let _ = socket.send_to(&encode_pong(timestamp), peer);
+                }
+                _ => {}
             }
         }
         if let Some((state, retry_at)) = pending
             && now >= retry_at
         {
-            pending = if gamepad.update(state)? {
-                None
-            } else {
-                Some((state, now + REPORT_RETRY))
-            };
+            pending = submit(gamepad, state, now)?;
         }
 
         for _ in 0..4 {
@@ -172,13 +171,13 @@ pub fn run(
                 break;
             };
             rumble = event;
-            if let Some(peer) = session.peer().filter(|_| session.last_state_at.is_some()) {
+            if let Some(peer) = session.active_peer() {
                 let _ = socket.send_to(&event.encode(), peer);
                 rumble_at = now;
             }
         }
         if now.duration_since(rumble_at) >= RUMBLE_REFRESH
-            && let Some(peer) = session.peer().filter(|_| session.last_state_at.is_some())
+            && let Some(peer) = session.active_peer()
         {
             // Repeating the current value recovers a missed start or stop datagram.
             let _ = socket.send_to(&rumble.encode(), peer);
