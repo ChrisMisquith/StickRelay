@@ -1,0 +1,116 @@
+use std::io::{self, BufRead, BufReader};
+use std::os::windows::process::CommandExt;
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::mpsc::{self, Receiver};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
+
+pub enum Update {
+    Ready,
+    Status {
+        watchdog: String,
+        peer: String,
+        hz: String,
+        drops: String,
+    },
+    Error(String),
+}
+
+pub struct ReceiverProcess {
+    child: Child,
+    control: Option<ChildStdin>,
+    reader: Option<thread::JoinHandle<()>>,
+    stop_at: Option<Instant>,
+    pub updates: Receiver<Update>,
+}
+
+impl ReceiverProcess {
+    pub fn start() -> io::Result<Self> {
+        let path = std::env::current_exe()?.with_file_name("tilt-controller-host.exe");
+        if !path.is_file() {
+            return Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                "Keep stickrelay.exe and tilt-controller-host.exe in the same folder.",
+            ));
+        }
+        let mut child = Command::new(path)
+            .arg("--gui-child")
+            .creation_flags(CREATE_NO_WINDOW)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()?;
+        let control = child.stdin.take();
+        let output = child.stdout.take().expect("the receiver's output is piped");
+        let (publish, updates) = mpsc::channel();
+        let reader = thread::Builder::new()
+            .name("receiver-status".into())
+            .spawn(move || {
+                for line in BufReader::new(output).lines() {
+                    let Ok(line) = line else { break };
+                    if let Some(update) = parse(&line)
+                        && publish.send(update).is_err()
+                    {
+                        break;
+                    }
+                }
+            });
+        let reader = match reader {
+            Ok(reader) => reader,
+            Err(error) => {
+                drop(control);
+                let _ = child.wait();
+                return Err(error);
+            }
+        };
+        Ok(Self {
+            child,
+            control,
+            reader: Some(reader),
+            stop_at: None,
+            updates,
+        })
+    }
+
+    pub fn stop(&mut self) {
+        if self.stop_at.is_none() {
+            self.stop_at = Some(Instant::now());
+            // Closing the pipe asks the receiver to neutralize and unplug the virtual pad.
+            self.control.take();
+        }
+    }
+
+    pub fn finished(&mut self) -> io::Result<Option<bool>> {
+        if let Some(status) = self.child.try_wait()? {
+            if let Some(reader) = self.reader.take() {
+                let _ = reader.join();
+            }
+            return Ok(Some(status.success()));
+        }
+        if self
+            .stop_at
+            .is_some_and(|at| at.elapsed() >= Duration::from_secs(8))
+        {
+            self.child.kill()?;
+        }
+        Ok(None)
+    }
+}
+
+fn parse(line: &str) -> Option<Update> {
+    if line == "READY" {
+        return Some(Update::Ready);
+    }
+    if let Some(error) = line.strip_prefix("ERROR\t") {
+        return Some(Update::Error(error.to_owned()));
+    }
+    let mut fields = line.strip_prefix("STATUS\t")?.split('\t');
+    Some(Update::Status {
+        watchdog: fields.next()?.into(),
+        peer: fields.next()?.into(),
+        hz: fields.next()?.into(),
+        drops: fields.next()?.into(),
+    })
+}

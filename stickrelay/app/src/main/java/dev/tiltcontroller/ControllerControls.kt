@@ -23,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -122,24 +123,29 @@ private const val STICK_TRAVEL = .29f
 @Composable
 private fun Stick(control: Control, value: GamepadInput, accent: Color, tiltDriven: Boolean) {
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        val diameter = minOf(maxWidth, maxHeight)
+        val boxWidth = maxWidth
+        val boxHeight = maxHeight
+        val diameter = minOf(boxWidth, boxHeight)
         Canvas(Modifier.matchParentSize()) {
-            val radius = size.minDimension * .465f
-            drawCircle(Cockpit.surfaceVariant, radius)
-            drawCircle(
+            val outerSize = Size(size.width * .93f, size.height * .93f)
+            val outerTopLeft = Offset((size.width - outerSize.width) / 2f, (size.height - outerSize.height) / 2f)
+            drawOval(Cockpit.surfaceVariant, outerTopLeft, outerSize)
+            drawOval(
                 if (tiltDriven) accent.copy(alpha = .78f) else Cockpit.outline.copy(alpha = .62f),
-                radius,
+                outerTopLeft,
+                outerSize,
                 style = Stroke(if (tiltDriven) 1.25.dp.toPx() else .65.dp.toPx()),
             )
-            val point = center + Offset(value.x, -value.y) * (size.minDimension * STICK_TRAVEL)
+            val point = center + Offset(value.x * size.width * STICK_TRAVEL, -value.y * size.height * STICK_TRAVEL)
             drawCircle(accent.copy(alpha = if (tiltDriven) .30f else .22f), size.minDimension * .15f, point)
             drawCircle(accent.copy(alpha = if (tiltDriven) .82f else .55f), size.minDimension * .15f, point, style = Stroke(.65.dp.toPx()))
         }
         ControlLabel(
             control.shortLabel,
             modifier = Modifier.absoluteOffset {
-                val travel = diameter.toPx() * STICK_TRAVEL
-                IntOffset((value.x * travel).roundToInt(), (-value.y * travel).roundToInt())
+                val travelX = boxWidth.toPx() * STICK_TRAVEL
+                val travelY = boxHeight.toPx() * STICK_TRAVEL
+                IntOffset((value.x * travelX).roundToInt(), (-value.y * travelY).roundToInt())
             },
             color = if (tiltDriven) accent else Cockpit.onSurface.copy(alpha = .69f),
             width = diameter * .29f,
@@ -152,14 +158,14 @@ private fun Stick(control: Control, value: GamepadInput, accent: Color, tiltDriv
 @Composable
 private fun DirectionPad(value: GamepadInput) {
     Canvas(Modifier.fillMaxSize()) {
-        val arm = size.minDimension * .29f
+        val armW = size.width * .29f
+        val armH = size.height * .29f
+        val radius = CornerRadius(minOf(armW, armH) * .21f)
         fun segment(x: Int, y: Int, active: Boolean) {
-            val spacing = arm * 1.13f
-            val point = center + Offset(x * spacing, y * spacing) - Offset(arm / 2, arm / 2)
-            drawRoundRect(
-                if (active) Mint else Cockpit.surfaceVariant, point, Size(arm, arm),
-                androidx.compose.ui.geometry.CornerRadius(arm * .21f),
-            )
+            val spacingX = armW * 1.13f
+            val spacingY = armH * 1.13f
+            val point = center + Offset(x * spacingX, y * spacingY) - Offset(armW / 2f, armH / 2f)
+            drawRoundRect(if (active) Mint else Cockpit.surfaceVariant, point, Size(armW, armH), radius)
         }
         segment(0, 0, false)
         segment(0, -1, value.y > 0)
@@ -357,8 +363,9 @@ private fun Modifier.playInput(control: Control, value: GamepadInput, onInput: (
                 val y = point.y / size.height.coerceAtLeast(1)
                 return when (control.kind) {
                     InputKind.STICK -> {
-                        val travel = minOf(size.width, size.height).coerceAtLeast(1) * STICK_TRAVEL
-                        stickInput((point.x - size.width / 2f) / travel, (size.height / 2f - point.y) / travel)
+                        val travelX = size.width.coerceAtLeast(1) * STICK_TRAVEL
+                        val travelY = size.height.coerceAtLeast(1) * STICK_TRAVEL
+                        stickInput((point.x - size.width / 2f) / travelX, (size.height / 2f - point.y) / travelY)
                     }
                     InputKind.DPAD -> dpadInput(x * 2f - 1f, 1f - y * 2f)
                     InputKind.STEERING -> GamepadInput(steeringAt(x))
@@ -407,6 +414,83 @@ private fun Modifier.playInput(control: Control, value: GamepadInput, onInput: (
                 onInput(Neutral, false)
                 true
             })
+        }
+    }
+}
+
+@Composable
+internal fun ControlPreviewIcon(control: Control, size: Dp, enabled: Boolean) {
+    val accent = if (enabled) control.accent() else control.accent().copy(alpha = .45f)
+    val surfaceColor = if (enabled) Cockpit.surfaceVariant else Cockpit.surfaceVariant.copy(alpha = .5f)
+    when (control.kind) {
+        InputKind.STICK -> Canvas(Modifier.size(size)) {
+            val radius = this.size.minDimension * .46f
+            drawCircle(surfaceColor, radius)
+            drawCircle(accent.copy(alpha = if (enabled) .75f else .4f), radius, style = Stroke(1.3.dp.toPx()))
+            val offset = if (control == Control.LS) Offset(-radius * .22f, -radius * .12f) else Offset(radius * .22f, radius * .12f)
+            drawCircle(accent.copy(alpha = if (enabled) .32f else .2f), radius * .36f, center + offset)
+            drawCircle(accent, radius * .36f, center + offset, style = Stroke(1.2.dp.toPx()))
+        }
+        InputKind.DPAD -> Canvas(Modifier.size(size)) {
+            val arm = this.size.minDimension * .28f
+            val step = arm * 1.1f
+            val r = CornerRadius(arm * .22f)
+            drawRoundRect(surfaceColor, center - Offset(arm / 2f, arm / 2f), Size(arm, arm), r)
+            drawRoundRect(accent, center + Offset(0f, -step) - Offset(arm / 2f, arm / 2f), Size(arm, arm), r)
+            drawRoundRect(surfaceColor, center + Offset(0f, step) - Offset(arm / 2f, arm / 2f), Size(arm, arm), r)
+            drawRoundRect(surfaceColor, center + Offset(-step, 0f) - Offset(arm / 2f, arm / 2f), Size(arm, arm), r)
+            drawRoundRect(surfaceColor, center + Offset(step, 0f) - Offset(arm / 2f, arm / 2f), Size(arm, arm), r)
+        }
+        InputKind.TRIGGER -> Canvas(Modifier.size(size * .72f, size)) {
+            val r = CornerRadius(this.size.width * .28f)
+            drawRoundRect(surfaceColor, Offset.Zero, this.size, r)
+            val fillH = this.size.height * .55f
+            drawRoundRect(accent.copy(alpha = if (enabled) .45f else .2f), Offset(0f, this.size.height - fillH), Size(this.size.width, fillH), r)
+            drawRoundRect(accent.copy(alpha = if (enabled) .75f else .35f), Offset.Zero, this.size, r, style = Stroke(1.2.dp.toPx()))
+        }
+        InputKind.STEERING -> Canvas(Modifier.size(size * 1.3f, size * .56f)) {
+            val r = CornerRadius(this.size.height * .32f)
+            drawRoundRect(surfaceColor, Offset.Zero, this.size, r)
+            drawRect(accent.copy(alpha = if (enabled) .35f else .15f), Offset(center.x, 0f), Size(this.size.width * .32f, this.size.height))
+            val markerX = center.x + this.size.width * .32f
+            drawLine(accent, Offset(markerX, 0f), Offset(markerX, this.size.height), 1.8.dp.toPx())
+            drawRoundRect(accent.copy(alpha = if (enabled) .65f else .35f), Offset.Zero, this.size, r, style = Stroke(1.2.dp.toPx()))
+        }
+        InputKind.TILT -> Canvas(Modifier.size(size)) {
+            val radius = this.size.minDimension * .42f
+            val line = (this.size.minDimension * .11f).coerceAtLeast(1.6.dp.toPx())
+            rotate(-16f) {
+                drawCircle(accent, radius, style = Stroke(line))
+                drawLine(accent, center, center + Offset(-.97f, -.24f) * radius, line, StrokeCap.Round)
+                drawLine(accent, center, center + Offset(.97f, -.24f) * radius, line, StrokeCap.Round)
+                drawLine(accent, center, center + Offset(0f, 1f) * radius, line, StrokeCap.Round)
+            }
+        }
+        InputKind.BUTTON -> {
+            val isFace = control in FaceButtons
+            val badgeWidth = if (isFace) size else size * 1.34f
+            Surface(
+                modifier = Modifier.size(badgeWidth, if (isFace) size else size * .78f),
+                shape = if (isFace) CircleShape else RoundedCornerShape(30),
+                color = surfaceColor,
+                border = BorderStroke(1.2.dp, accent.copy(alpha = if (enabled) .75f else .35f)),
+            ) {
+                BoxWithConstraints(contentAlignment = Alignment.Center) {
+                    val label = when (control) {
+                        Control.LS_CLICK -> "L3"
+                        Control.RS_CLICK -> "R3"
+                        else -> control.label
+                    }
+                    ControlLabel(
+                        label,
+                        width = maxWidth * .84f,
+                        height = maxHeight * .82f,
+                        color = accent,
+                        limit = 22f,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
         }
     }
 }

@@ -1,6 +1,8 @@
 package dev.tiltcontroller
 
 import android.content.Context
+import dev.tiltcontroller.transport.DEFAULT_PC_PORT
+import dev.tiltcontroller.transport.PcEndpoint
 
 internal class ControllerPreferences(context: Context) {
     private val preferences = context.getSharedPreferences("controller", Context.MODE_PRIVATE)
@@ -17,6 +19,20 @@ internal class ControllerPreferences(context: Context) {
     fun saveTiltTarget(target: Control) {
         val resolved = if (target == Control.RS) Control.RS else Control.LS
         preferences.edit().putString("gamepad.tiltTarget", resolved.name).apply()
+    }
+
+    fun loadPc(): PcEndpoint = PcEndpoint(
+        preferences.getString("pc.address", "").orEmpty(),
+        preferences.getInt("pc.port", DEFAULT_PC_PORT),
+        preferences.getBoolean("pc.usb", false),
+    )
+
+    fun savePc(endpoint: PcEndpoint) {
+        preferences.edit()
+            .putString("pc.address", endpoint.address)
+            .putInt("pc.port", endpoint.port)
+            .putBoolean("pc.usb", endpoint.wired)
+            .apply()
     }
 
     // Keep the previous driving configuration accessible as a preset after upgrading.
@@ -47,7 +63,11 @@ internal class ControllerPreferences(context: Context) {
 
 internal fun encodeLayout(layout: ControlLayout): String =
     layout.entries.joinToString("|") { (control, position) ->
-        if (position == null) control.name else "${control.name}:${position.x}:${position.y}:${position.scale}"
+        when {
+            position == null -> control.name
+            position.isUniform -> "${control.name}:${position.x}:${position.y}:${position.widthScale}"
+            else -> "${control.name}:${position.x}:${position.y}:${position.widthScale}:${position.heightScale}"
+        }
     }
 
 internal fun decodeLayout(value: String): ControlLayout = buildMap {
@@ -56,9 +76,11 @@ internal fun decodeLayout(value: String): ControlLayout = buildMap {
         val control = Control.entries.firstOrNull { it.name == parts[0] } ?: continue
         val x = parts.getOrNull(1)?.toFloatOrNull()
         val y = parts.getOrNull(2)?.toFloatOrNull()
-        val scale = parts.getOrNull(3)?.toFloatOrNull()
+        val widthScale = parts.getOrNull(3)?.toFloatOrNull()
             ?.takeIf { it in MIN_CONTROL_SCALE..MAX_CONTROL_SCALE } ?: 1f
+        val heightScale = parts.getOrNull(4)?.toFloatOrNull()
+            ?.takeIf { it in MIN_CONTROL_SCALE..MAX_CONTROL_SCALE } ?: widthScale
         control.alternate?.let { remove(it) }
-        put(control, if (x != null && y != null && x in 0f..1f && y in 0f..1f) ControlPosition(x, y, scale) else null)
+        put(control, if (x != null && y != null && x in 0f..1f && y in 0f..1f) ControlPosition(x, y, widthScale, heightScale) else null)
     }
 }

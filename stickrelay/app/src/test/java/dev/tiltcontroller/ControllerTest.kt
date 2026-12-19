@@ -7,6 +7,31 @@ import org.junit.Test
 
 class ControllerTest {
     @Test
+    fun `players can place and resize across either camera edge but not another button`() {
+        for (side in listOf(0f, 1f)) {
+            val camera = ControlBounds(850f * side, 175f, 50f, 50f)
+            val size = ControlSize(100f, 100f, 900f, 400f)
+            val center = ControlPosition(side, .5f)
+            val layout = mapOf(Control.A to center)
+            assertTrue(layout.canPlace(Control.A, center) { size })
+            assertEquals(ControlBounds(800f * side, 150f, 100f, 100f), size.bounds(center))
+            val resized = requireNotNull(layout.resize(Control.A, 1.2f) { size })
+            val position = requireNotNull(resized[Control.A])
+            assertTrue(size.scaled(position).bounds(position).overlaps(camera))
+            assertFalse(resized.canPlace(Control.B, center) { size })
+        }
+    }
+
+    @Test
+    fun `toolbar avoids a centered top notch`() {
+        val notch = ControlBounds(425f, 0f, 50f, 35f)
+        val toolbar = ControlSize(166f, 48f, 900f, 400f)
+        val bounds = requireNotNull(editButtonBounds(emptyMap(), toolbar, listOf(notch)) { toolbar })
+        assertFalse(bounds.overlaps(notch))
+        assertEquals(0f, bounds.y, 0f)
+    }
+
+    @Test
     fun `older saved sizes and the new phone and tablet extremes load intact`() {
         fun size(control: Control) = controlSize(control, 1000f, 650f, 1f)
         val initial = mapOf(Control.A to size(Control.A).atCenter(500f, 325f))
@@ -89,7 +114,7 @@ class ControllerTest {
         assertTrue(XboxLayout.canPlace(Control.GUIDE, anchor, ::size))
         val layout = decodeLayout(encodeLayout(XboxLayout.place(Control.GUIDE, anchor)))
         val controlBounds = size(Control.GUIDE).bounds(requireNotNull(layout[Control.GUIDE]))
-        val edit = requireNotNull(editButtonBounds(layout, ControlSize(112f, 48f, 820f, 360f), ::size))
+        val edit = requireNotNull(editButtonBounds(layout, ControlSize(112f, 48f, 820f, 360f), sizeOf = ::size))
         assertFalse(edit == ControlBounds(354f, 0f, 112f, 48f))
         assertFalse(edit.overlaps(controlBounds))
         assertEquals(anchor, layout[Control.GUIDE])
@@ -99,7 +124,7 @@ class ControllerTest {
     fun `the edit label prefers top center and can yield to a full canvas`() {
         fun size(control: Control) = controlSize(control, 820f, 360f, 1f)
         val button = ControlSize(112f, 48f, 820f, 360f)
-        val edit = requireNotNull(editButtonBounds(XboxLayout, button, ::size))
+        val edit = requireNotNull(editButtonBounds(XboxLayout, button, sizeOf = ::size))
         assertEquals(ControlBounds(354f, 0f, 112f, 48f), edit)
         for (control in XboxLayout.keys) {
             assertFalse(edit.overlaps(size(control).bounds(size(control).default(control))))
@@ -173,8 +198,79 @@ class ControllerTest {
             assertTrue("TILT overlaps XboxLayout at ${width}x$height", XboxLayout.canPlace(Control.TILT, tiltSize.default(Control.TILT), ::size))
 
             val withTilt = XboxLayout + (Control.TILT to null)
-            val edit = requireNotNull(editButtonBounds(withTilt, ControlSize(112f, 48f, width, height), ::size))
+            val edit = requireNotNull(editButtonBounds(withTilt, ControlSize(112f, 48f, width, height), sizeOf = ::size))
             assertFalse(edit.overlaps(tiltSize.bounds(tiltSize.default(Control.TILT))))
         }
+    }
+
+    @Test
+    fun `independent width and height resize persists and preserves older saved formats`() {
+        fun size(control: Control) = controlSize(control, 900f, 500f, 1f)
+        val initial = mapOf(Control.A to size(Control.A).atCenter(450f, 250f))
+        val stretched = requireNotNull(initial.resize(Control.A, 1.8f, .7f, ::size))
+        val position = requireNotNull(stretched[Control.A])
+        assertEquals(1.8f, position.widthScale, 0f)
+        assertEquals(.7f, position.heightScale, 0f)
+        assertFalse(position.isUniform)
+
+        val bounds = size(Control.A).scaled(position).bounds(position)
+        assertEquals(450f, bounds.x + bounds.width / 2f, .01f)
+        assertEquals(250f, bounds.y + bounds.height / 2f, .01f)
+        assertEquals(stretched, decodeLayout(encodeLayout(stretched)))
+
+        assertEquals(ControlPosition(.2f, .3f, 1.4f, 1.4f), decodeLayout("A:0.2:0.3:1.4:9.9")[Control.A])
+        assertEquals(ControlPosition(.2f, .3f, .7f, .7f), decodeLayout("A:0.2:0.3:0.7")[Control.A])
+        assertEquals(ControlPosition(.2f, .3f, 1f, 1f), decodeLayout("A:0.2:0.3")[Control.A])
+        assertEquals("A:0.2:0.3:0.7", encodeLayout(mapOf(Control.A to ControlPosition(.2f, .3f, .7f))))
+    }
+
+    @Test
+    fun `handle resizing pins the opposite edge, honors aspect lock, and detects collisions`() {
+        fun size(control: Control) = controlSize(control, 800f, 400f, 1f)
+        val base = size(Control.A)
+        val start = base.atCenter(200f, 200f)
+        val startBounds = base.scaled(start).bounds(start)
+        val layout = mapOf(Control.A to start)
+
+        val wider = requireNotNull(layout.resizeFromHandle(Control.A, start, ResizeHandle.RIGHT, 54f, 0f, lockAspect = false, sizeOf = ::size))
+        assertTrue(wider.valid)
+        val widerBounds = base.scaled(wider.position).bounds(wider.position)
+        assertEquals(startBounds.x, widerBounds.x, .01f)
+        assertEquals(startBounds.height, widerBounds.height, .01f)
+        assertEquals(2f, wider.position.widthScale, .01f)
+        assertEquals(1f, wider.position.heightScale, 0f)
+
+        val taller = requireNotNull(layout.resizeFromHandle(Control.A, start, ResizeHandle.TOP, 0f, -27f, lockAspect = false, sizeOf = ::size))
+        assertTrue(taller.valid)
+        val tallerBounds = base.scaled(taller.position).bounds(taller.position)
+        assertEquals(startBounds.y + startBounds.height, tallerBounds.y + tallerBounds.height, .01f)
+        assertEquals(startBounds.width, tallerBounds.width, .01f)
+        assertEquals(1.5f, taller.position.heightScale, .01f)
+
+        val locked = requireNotNull(layout.resizeFromHandle(Control.A, start, ResizeHandle.BOTTOM_RIGHT, 27f, 5f, lockAspect = true, sizeOf = ::size))
+        assertTrue(locked.valid)
+        assertEquals(locked.position.widthScale, locked.position.heightScale, .01f)
+        val lockedBounds = base.scaled(locked.position).bounds(locked.position)
+        assertEquals(startBounds.x, lockedBounds.x, .01f)
+        assertEquals(startBounds.y, lockedBounds.y, .01f)
+
+        val blockedLayout = layout + (Control.B to size(Control.B).atCenter(275f, 200f))
+        val blocked = requireNotNull(blockedLayout.resizeFromHandle(Control.A, start, ResizeHandle.RIGHT, 40f, 0f, lockAspect = false, sizeOf = ::size))
+        assertFalse(blocked.valid)
+
+        val (pw, ph) = proportionalSize(ControlPosition(.5f, .5f, 1.2f, .8f), requestedWidthScale = 2.6f)
+        assertEquals(2.6f, pw, .01f)
+        assertEquals(1.733f, ph, .01f)
+    }
+
+    @Test
+    fun `shrinking one axis resolves overlap without rejecting the resize`() {
+        fun size(control: Control) = controlSize(control, 800f, 400f, 1f)
+        val start = ControlPosition(.5f, .5f, 1.6f, 1.6f)
+        val neighbor = size(Control.B).atCenter(460f, 200f)
+        val layout = mapOf(Control.A to start, Control.B to neighbor)
+        val shrunk = requireNotNull(layout.resize(Control.A, 1f, 1.6f, ::size))
+        assertEquals(1f, requireNotNull(shrunk[Control.A]).widthScale, 0f)
+        assertEquals(1.6f, requireNotNull(shrunk[Control.A]).heightScale, 0f)
     }
 }

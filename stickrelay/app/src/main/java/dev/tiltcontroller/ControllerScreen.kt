@@ -5,11 +5,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.absoluteOffset
@@ -17,7 +14,6 @@ import androidx.compose.foundation.layout.captionBar
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
@@ -25,16 +21,18 @@ import androidx.compose.foundation.layout.waterfall
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.stateDescription
+import androidx.core.view.ViewCompat
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -55,18 +53,18 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import dev.tiltcontroller.transport.LinkStatus
 import kotlin.math.roundToInt
 
 internal val Mint = Color(0xFF9CEAC9)
-private val EditButtonWidth = 112.dp
+private val EditButtonWidth = 104.dp
 private val EditButtonHeight = 48.dp
+private val PcButtonWidth = 62.dp
 internal val Cockpit = darkColorScheme(
     background = Color(0xFF101617), surface = Color(0xFF1B2526), surfaceVariant = Color(0xFF2B3939),
     onSurface = Color(0xFFEDF6F2), onSurfaceVariant = Color(0xFFB7CAC3),
@@ -79,6 +77,8 @@ internal fun ControllerScreen(
     layout: ControlLayout,
     tiltTarget: Control,
     editing: Boolean,
+    connectionStatus: LinkStatus,
+    onConnection: () -> Unit,
     onEdit: () -> Unit,
     onChangeLayout: (ControlLayout) -> Unit,
     onChangeTiltTarget: (Control) -> Unit,
@@ -90,22 +90,42 @@ internal fun ControllerScreen(
     onInput: (Control, GamepadInput, Boolean) -> Unit,
 ) {
     MaterialTheme(colorScheme = Cockpit) {
-        val protectedInsets = WindowInsets.displayCutout.union(WindowInsets.waterfall).union(WindowInsets.captionBar)
+        val protectedInsets = WindowInsets.waterfall.union(WindowInsets.captionBar)
+        val view = LocalView.current
+        var cutouts by remember(view) { mutableStateOf(emptyList<ControlBounds>()) }
         BoxWithConstraints(
             Modifier.fillMaxSize().background(Cockpit.background)
-                .windowInsetsPadding(protectedInsets).padding(4.dp),
+                .windowInsetsPadding(protectedInsets).padding(4.dp)
+                .onGloballyPositioned { coordinates ->
+                    val origin = coordinates.positionInWindow()
+                    val gap = 4f * view.resources.displayMetrics.density
+                    cutouts = ViewCompat.getRootWindowInsets(view)?.displayCutout?.boundingRects.orEmpty().map {
+                        ControlBounds(
+                            it.left - origin.x - gap, it.top - origin.y - gap,
+                            it.width() + 2 * gap, it.height() + 2 * gap,
+                        )
+                    }
+                },
         ) {
             val density = LocalDensity.current
             val playfieldWidthPx = with(density) { maxWidth.toPx() }
             val playfieldHeightPx = with(density) { maxHeight.toPx() }
             val buttonWidthPx = with(density) { minOf(EditButtonWidth, maxWidth).toPx() }
             val buttonHeightPx = with(density) { EditButtonHeight.toPx() }
-            val editBounds = remember(layout, editing, playfieldWidthPx, playfieldHeightPx, buttonWidthPx, buttonHeightPx, density) {
-                if (editing) return@remember null
-                val button = ControlSize(buttonWidthPx, buttonHeightPx, playfieldWidthPx, playfieldHeightPx)
-                editButtonBounds(layout, button) { control ->
+            val toolbarWidthPx = with(density) { (EditButtonWidth + PcButtonWidth).toPx() }
+            val (toolbarBounds, editBounds) = remember(layout, playfieldWidthPx, playfieldHeightPx, buttonWidthPx, buttonHeightPx, density, cutouts) {
+                fun freeBounds(width: Float) = editButtonBounds(
+                    layout, ControlSize(width, buttonHeightPx, playfieldWidthPx, playfieldHeightPx), cutouts,
+                ) { control ->
                     controlSize(control, playfieldWidthPx, playfieldHeightPx, density.density)
                 }
+                // Prefer breathing room beside the game buttons on custom layouts.
+                val gap = with(density) { 10.dp.toPx() }
+                val spaced = freeBounds(toolbarWidthPx + 2 * gap)
+                val toolbar = if (spaced != null && spaced.y == 0f) {
+                    spaced.copy(x = spaced.x + gap, width = toolbarWidthPx)
+                } else freeBounds(toolbarWidthPx)
+                toolbar to (toolbar ?: freeBounds(buttonWidthPx))
             }
             BackHandler(enabled = !editing && editBounds == null, onBack = onEdit)
             ControlCanvas(
@@ -113,6 +133,7 @@ internal fun ControllerScreen(
                 layout = layout,
                 tiltTarget = tiltTarget,
                 editing = editing,
+                onConnection = onConnection.takeIf { toolbarBounds == null },
                 onChangeLayout = onChangeLayout,
                 onChangeTiltTarget = onChangeTiltTarget,
                 onDrivingLayout = onDrivingLayout,
@@ -122,12 +143,58 @@ internal fun ControllerScreen(
                 onCalibrate = onCalibrate,
                 onInput = onInput,
             )
-            if (editBounds != null) {
-                TextButton(
-                    onClick = onEdit,
-                    modifier = Modifier.place(editBounds),
+            if (!editing && editBounds != null) {
+                ControllerToolbar(connectionStatus, onEdit, onConnection.takeIf { toolbarBounds != null }, Modifier.place(editBounds))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ControllerToolbar(status: LinkStatus, onEdit: () -> Unit, onPc: (() -> Unit)?, modifier: Modifier) {
+    val shape = RoundedCornerShape(13.dp)
+    val ink = Cockpit.onSurfaceVariant
+    val indicator = when (status) {
+        LinkStatus.CONNECTED -> Mint
+        LinkStatus.CONNECTING, LinkStatus.WAITING -> Color(0xFFFFCD78)
+        LinkStatus.FAILED -> Cockpit.error
+        LinkStatus.OFFLINE -> Cockpit.outline
+    }
+    Box(modifier, contentAlignment = Alignment.Center) {
+        // The visible surface is slimmer than the 48 dp tap targets.
+        Box(Modifier.fillMaxSize().padding(bottom = 10.dp).background(Cockpit.surface, shape)
+            .border(1.dp, Cockpit.outline.copy(alpha = .32f), shape))
+        Row(Modifier.fillMaxSize().clip(shape), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.width(EditButtonWidth).fillMaxHeight().clickable(onClick = onEdit).padding(bottom = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Canvas(Modifier.size(13.dp)) {
+                    val tile = size.width * .42f
+                    for (i in 0..3) {
+                        val step = size.width - tile
+                        drawRoundRect(
+                            if (i == 1) Mint else ink, Offset(i % 2 * step, i / 2 * step),
+                            androidx.compose.ui.geometry.Size(tile, tile),
+                            androidx.compose.ui.geometry.CornerRadius(1.dp.toPx()),
+                        )
+                    }
+                }
+                Text("Edit layout", style = MaterialTheme.typography.labelMedium, color = ink, maxLines = 1)
+            }
+            if (onPc != null) {
+                Box(Modifier.padding(bottom = 10.dp).width(1.dp).height(18.dp).background(Cockpit.outline.copy(alpha = .38f)))
+                Row(
+                    Modifier.weight(1f).fillMaxHeight().clickable(onClick = onPc).padding(bottom = 10.dp).semantics {
+                        stateDescription = if (status == LinkStatus.OFFLINE) "Disconnected" else status.label
+                    },
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Edit layout", color = Cockpit.onSurfaceVariant, maxLines = 1)
+                    Canvas(Modifier.size(7.dp)) { drawCircle(indicator) }
+                    Text("PC", style = MaterialTheme.typography.labelMedium,
+                        color = if (status == LinkStatus.CONNECTED) Mint else ink)
                 }
             }
         }
@@ -142,6 +209,7 @@ private fun ControlCanvas(
     layout: ControlLayout,
     tiltTarget: Control,
     editing: Boolean,
+    onConnection: (() -> Unit)?,
     onChangeLayout: (ControlLayout) -> Unit,
     onChangeTiltTarget: (Control) -> Unit,
     onDrivingLayout: () -> Unit,
@@ -155,6 +223,7 @@ private fun ControlCanvas(
     var selected by remember(editing) { mutableStateOf<Control?>(null) }
     var feedback by remember(editing) { mutableStateOf<String?>(null) }
     var resizing by remember(editing) { mutableStateOf(false) }
+    var lockAspect by remember(editing) { mutableStateOf(false) }
     var dockAtTop by remember(editing) { mutableStateOf(false) }
     BackHandler(enabled = editing) {
         when {
@@ -166,8 +235,8 @@ private fun ControlCanvas(
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val density = LocalDensity.current
-        val menuWidth = minOf(290.dp, maxWidth * .48f)
-        val dockWidth = maxWidth - if (showMenu) menuWidth else 0.dp
+        val ui = remember(maxWidth, maxHeight) { editorScale(maxWidth, maxHeight) }
+        val dockWidth = maxWidth - if (showMenu) ui.menuWidth else 0.dp
         val width = with(density) { maxWidth.toPx() }
         val height = with(density) { maxHeight.toPx() }
         val viewport = remember(width, height, density.density) {
@@ -175,7 +244,9 @@ private fun ControlCanvas(
         }
         val currentLayout by rememberUpdatedState(layout)
         val changeLayout by rememberUpdatedState(onChangeLayout)
+        val currentLockAspect by rememberUpdatedState(lockAspect)
         var drag by remember(editing, viewport) { mutableStateOf<LayoutDrag?>(null) }
+        var resizeDrag by remember(editing, viewport) { mutableStateOf<ResizeDrag?>(null) }
         var canvasOrigin by remember { mutableStateOf(Offset.Zero) }
 
         fun select(control: Control) {
@@ -183,17 +254,23 @@ private fun ControlCanvas(
             feedback = null
         }
 
+        fun positionOf(control: Control): ControlPosition {
+            val base = viewport.getValue(control)
+            return currentLayout[control] ?: base.default(control)
+        }
+
         fun center(control: Control): Offset {
-            val position = currentLayout[control]
-            val size = viewport.getValue(control).scaled(position?.scale ?: 1f)
-            val bounds = size.bounds(position ?: size.default(control))
-            return Offset(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2)
+            val position = positionOf(control)
+            val bounds = viewport.getValue(control).scaled(position).bounds(position)
+            return Offset(bounds.x + bounds.width / 2f, bounds.y + bounds.height / 2f)
         }
 
         fun finish(active: LayoutDrag): Boolean {
-            val scale = currentLayout[active.control]?.scale ?: 1f
-            val position = viewport.getValue(active.control).scaled(scale)
-                .atCenter(active.point.x, active.point.y).copy(scale = scale)
+            val existing = currentLayout[active.control]
+            val widthScale = existing?.widthScale ?: 1f
+            val heightScale = existing?.heightScale ?: 1f
+            val position = viewport.getValue(active.control).scaled(widthScale, heightScale)
+                .atCenter(active.point.x, active.point.y).sized(widthScale, heightScale)
             val inside = active.point.x in 0f..width && active.point.y in 0f..height
             val valid = (!active.fromMenu || inside) && currentLayout.canPlace(active.control, position, viewport::getValue)
             if (valid) {
@@ -204,6 +281,24 @@ private fun ControlCanvas(
             }
             drag = null
             return valid
+        }
+
+        fun applyResize(control: Control, widthScale: Float, heightScale: Float) {
+            val updated = currentLayout.resize(control, widthScale, heightScale, viewport::getValue)
+            feedback = if (updated == null) "Controls need room" else null
+            if (updated != null) changeLayout(updated)
+        }
+
+        fun resizeAxis(control: Control, requested: Float, isWidth: Boolean) {
+            val before = positionOf(control)
+            val snapped = (requested / CONTROL_SCALE_STEP).roundToInt() * CONTROL_SCALE_STEP
+            val (w, h) = when {
+                lockAspect && isWidth -> proportionalSize(before, requestedWidthScale = snapped)
+                lockAspect -> proportionalSize(before, requestedHeightScale = snapped)
+                isWidth -> snapped to before.heightScale
+                else -> before.widthScale to snapped
+            }
+            applyResize(control, w, h)
         }
 
         fun add(control: Control) {
@@ -228,75 +323,103 @@ private fun ControlCanvas(
         }
 
         Box(Modifier.fillMaxSize().onGloballyPositioned { canvasOrigin = it.positionInRoot() }) {
-            if (editing) Canvas(Modifier.matchParentSize()) {
-                val step = 18.dp.toPx()
-                var y = step / 2
-                while (y < size.height) {
-                    var x = step / 2
-                    while (x < size.width) {
-                        drawCircle(Cockpit.outline.copy(alpha = .42f), 1.dp.toPx(), Offset(x, y))
-                        x += step
-                    }
-                    y += step
-                }
-            }
+            if (editing) EditGridDots()
 
             for ((control, position) in layout) key(control) {
-                val scale = position?.scale ?: 1f
-                val sizing = viewport.getValue(control).scaled(scale)
-                val active = drag?.takeIf { it.control == control && !it.fromMenu }
-                val placed = active?.point?.let { sizing.atCenter(it.x, it.y).copy(scale = scale) }
-                    ?: position ?: sizing.default(control)
+                val base = viewport.getValue(control)
+                val activeMove = drag?.takeIf { it.control == control && !it.fromMenu }
+                val activeResize = resizeDrag?.takeIf { it.control == control }
+                val widthScale = position?.widthScale ?: 1f
+                val heightScale = position?.heightScale ?: 1f
+                val placed = when {
+                    activeResize != null -> activeResize.previewPosition
+                    activeMove != null -> base.scaled(widthScale, heightScale)
+                        .atCenter(activeMove.point.x, activeMove.point.y).sized(widthScale, heightScale)
+                    else -> position ?: base.default(control)
+                }
+                val sizing = base.scaled(placed)
+                val isBlocked = when {
+                    activeResize != null -> activeResize.blocked
+                    activeMove != null -> !layout.canPlace(control, placed, viewport::getValue)
+                    else -> false
+                }
                 val move = if (editing) {
-                    Modifier.pointerInput(control) { detectTapGestures(onTap = { select(control) }) }
-                        .pointerInput(control, viewport) {
-                            detectDragGestures(
-                                onDragStart = {
-                                    select(control)
-                                    drag = LayoutDrag(control, center(control), false)
-                                },
-                                onDrag = { change, delta ->
-                                    change.consume()
-                                    drag?.takeIf { it.control == control }?.let { drag = it.copy(point = it.point + delta) }
-                                },
-                                onDragEnd = { drag?.takeIf { it.control == control }?.let(::finish) },
-                                onDragCancel = { drag = null },
-                            )
-                        }.semantics {
-                            contentDescription = "Move ${control.nameInMenu}"
-                            onClick("Select") {
-                                select(control)
-                                true
-                            }
-                            val step = with(density) { 24.dp.toPx() }
-                            customActions = listOf(
-                                CustomAccessibilityAction("Move left") {
-                                    finish(LayoutDrag(control, center(control) + Offset(-step, 0f), false))
-                                },
-                                CustomAccessibilityAction("Move right") {
-                                    finish(LayoutDrag(control, center(control) + Offset(step, 0f), false))
-                                },
-                                CustomAccessibilityAction("Move up") {
-                                    finish(LayoutDrag(control, center(control) + Offset(0f, -step), false))
-                                },
-                                CustomAccessibilityAction("Move down") {
-                                    finish(LayoutDrag(control, center(control) + Offset(0f, step), false))
-                                },
-                            )
-                        }
+                    Modifier.moveGestures(
+                        control = control,
+                        viewport = viewport,
+                        onSelect = { select(control) },
+                        onStart = { drag = LayoutDrag(control, center(control), false) },
+                        onMove = { delta -> drag?.takeIf { it.control == control }?.let { drag = it.copy(point = it.point + delta) } },
+                        onEnd = { drag?.takeIf { it.control == control }?.let(::finish) },
+                        onCancel = { drag = null },
+                        onStep = { step -> finish(LayoutDrag(control, center(control) + step, false)) },
+                    )
                 } else Modifier
                 val displayState = if (editing) state.copy(tiltTarget = tiltTarget) else state
+                val z = when {
+                    activeMove != null || activeResize != null -> 3f
+                    selected == control -> 1f
+                    else -> 0f
+                }
                 ControllerControl(
-                    control, displayState, editing, selected == control,
-                    active != null && !layout.canPlace(control, placed, viewport::getValue),
+                    control, displayState, editing, selected == control, isBlocked,
                     onToggleTilt, onCalibrate, { input, touching -> onInput(control, input, touching) },
-                    Modifier.zIndex(if (active == null) 0f else 3f).place(sizing.bounds(placed)).then(move),
+                    Modifier.zIndex(z).place(sizing.bounds(placed)).then(move),
                 )
             }
+
+            val chosenControl = selected?.takeIf(layout::containsKey)
+            if (editing && chosenControl != null && drag == null) {
+                val activeResize = resizeDrag?.takeIf { it.control == chosenControl }
+                val chosenPosition = activeResize?.previewPosition ?: positionOf(chosenControl)
+                val chosenBounds = viewport.getValue(chosenControl).scaled(chosenPosition).bounds(chosenPosition)
+                ResizeHandles(
+                    control = chosenControl,
+                    bounds = chosenBounds,
+                    position = chosenPosition,
+                    canvasWidth = width,
+                    canvasHeight = height,
+                    scale = ui,
+                    activeDrag = activeResize,
+                    onStart = { handle, hitBounds ->
+                        val start = positionOf(chosenControl)
+                        feedback = null
+                        resizeDrag = ResizeDrag(chosenControl, handle, start, hitBounds, Offset.Zero, start, start, blocked = false)
+                    },
+                    onDrag = { delta ->
+                        val active = resizeDrag ?: return@ResizeHandles
+                        val total = active.totalDelta + delta
+                        val outcome = currentLayout.resizeFromHandle(
+                            active.control, active.startPosition, active.handle,
+                            total.x, total.y, currentLockAspect, viewport::getValue,
+                        ) ?: return@ResizeHandles
+                        resizeDrag = active.copy(
+                            totalDelta = total,
+                            previewPosition = outcome.position,
+                            lastValidPosition = if (outcome.valid) outcome.position else active.lastValidPosition,
+                            blocked = !outcome.valid,
+                        )
+                    },
+                    onEnd = {
+                        val active = resizeDrag ?: return@ResizeHandles
+                        if (active.lastValidPosition != active.startPosition) {
+                            changeLayout(currentLayout.place(active.control, active.lastValidPosition))
+                        }
+                        feedback = if (active.blocked) "Controls need room" else null
+                        resizeDrag = null
+                    },
+                    onCancel = { resizeDrag = null },
+                )
+            }
+
             val menuDrag = drag?.takeIf { it.fromMenu }
             if (showMenu) {
                 ControlPalette(
-                    layout = layout, sensorAvailable = state.sensorAvailable, origin = canvasOrigin,
+                    layout = layout,
+                    sensorAvailable = state.sensorAvailable,
+                    origin = canvasOrigin,
+                    scale = ui,
+                    onClose = { showMenu = false },
                     onPreset = { useDriving ->
                         selected = null
                         resizing = false
@@ -312,8 +435,9 @@ private fun ControlCanvas(
                     onDrag = { delta -> drag?.takeIf { it.fromMenu }?.let { drag = it.copy(point = it.point + delta) } },
                     onEndDrag = { drag?.takeIf { it.fromMenu }?.let(::finish) },
                     onCancelDrag = { drag = null },
-                    modifier = Modifier.align(Alignment.CenterStart).zIndex(4f).width(menuWidth)
-                        .fillMaxHeight().alpha(if (drag == null) 1f else 0f),
+                    modifier = Modifier.align(Alignment.CenterStart).zIndex(4f)
+                        .windowInsetsPadding(WindowInsets.displayCutout).width(ui.menuWidth)
+                        .fillMaxHeight().padding(ui.panelPadding * .35f).alpha(if (drag == null) 1f else 0f),
                 )
             }
             if (menuDrag != null) {
@@ -325,9 +449,8 @@ private fun ControlCanvas(
                     {}, {}, { _, _ -> }, Modifier.zIndex(5f).place(sizing.bounds(position)),
                 )
             }
-            if (editing && drag == null) {
-                val chosen = selected?.takeIf(layout::containsKey)
-                val scale = chosen?.let { layout[it]?.scale } ?: 1f
+            if (editing && drag == null && resizeDrag == null) {
+                val chosenPosition = chosenControl?.let(::positionOf)
                 val alignment = when {
                     dockAtTop && showMenu -> Alignment.TopEnd
                     dockAtTop -> Alignment.TopCenter
@@ -335,30 +458,35 @@ private fun ControlCanvas(
                     else -> Alignment.BottomCenter
                 }
                 EditorDock(
-                    chosen, scale, tiltTarget, resizing, showMenu, dockAtTop, feedback,
-                    onToggleTiltTarget = {
-                        onChangeTiltTarget(if (tiltTarget == Control.RS) Control.LS else Control.RS)
-                    },
-                    onResize = { requestedScale ->
-                        chosen?.let { control ->
-                            val size = (requestedScale / CONTROL_SCALE_STEP).roundToInt() * CONTROL_SCALE_STEP
-                            val updated = currentLayout.resize(control, size, viewport::getValue)
-                            feedback = if (updated == null) "Controls need room" else null
-                            if (updated != null) changeLayout(updated)
-                        }
-                    },
+                    selected = chosenControl,
+                    widthScale = chosenPosition?.widthScale ?: 1f,
+                    heightScale = chosenPosition?.heightScale ?: 1f,
+                    lockAspect = lockAspect,
+                    tiltTarget = tiltTarget,
+                    resizing = resizing,
+                    showMenu = showMenu,
+                    dockAtTop = dockAtTop,
+                    feedback = feedback,
+                    scale = ui,
+                    onToggleTiltTarget = { onChangeTiltTarget(if (tiltTarget == Control.RS) Control.LS else Control.RS) },
+                    onToggleLockAspect = { lockAspect = !lockAspect },
+                    onResizeWidth = { requested -> chosenControl?.let { resizeAxis(it, requested, isWidth = true) } },
+                    onResizeHeight = { requested -> chosenControl?.let { resizeAxis(it, requested, isWidth = false) } },
+                    onResetSize = { chosenControl?.let { applyResize(it, 1f, 1f) } },
                     onToggleSize = { resizing = !resizing },
                     onRemove = {
-                        chosen?.let { changeLayout(layout - it) }
+                        chosenControl?.let { changeLayout(layout - it) }
                         selected = null
                         resizing = false
                         feedback = null
                     },
                     onToggleMenu = { showMenu = !showMenu },
                     onMoveDock = { dockAtTop = !dockAtTop },
+                    onConnection = onConnection,
                     onCancel = onCancel,
                     onSave = onSave,
-                    modifier = Modifier.align(alignment).zIndex(6f).widthIn(max = dockWidth),
+                    modifier = Modifier.align(alignment).zIndex(6f).widthIn(max = minOf(dockWidth, ui.dockMaxWidth))
+                        .padding(ui.panelPadding * .35f),
                 )
             }
         }
@@ -366,158 +494,72 @@ private fun ControlCanvas(
 }
 
 @Composable
-private fun EditorDock(
-    selected: Control?,
-    scale: Float,
-    tiltTarget: Control,
-    resizing: Boolean,
-    showMenu: Boolean,
-    dockAtTop: Boolean,
-    feedback: String?,
-    onToggleTiltTarget: () -> Unit,
-    onResize: (Float) -> Unit,
-    onToggleSize: () -> Unit,
-    onRemove: () -> Unit,
-    onToggleMenu: () -> Unit,
-    onMoveDock: () -> Unit,
+private fun EditGridDots() {
+    Canvas(Modifier.fillMaxSize()) {
+        val step = 18.dp.toPx()
+        var y = step / 2
+        while (y < size.height) {
+            var x = step / 2
+            while (x < size.width) {
+                drawCircle(Cockpit.outline.copy(alpha = .42f), 1.dp.toPx(), Offset(x, y))
+                x += step
+            }
+            y += step
+        }
+    }
+}
+
+@Composable
+private fun Modifier.moveGestures(
+    control: Control,
+    viewport: Map<Control, ControlSize>,
+    onSelect: () -> Unit,
+    onStart: () -> Unit,
+    onMove: (Offset) -> Unit,
+    onEnd: () -> Unit,
     onCancel: () -> Unit,
-    onSave: () -> Unit,
-    modifier: Modifier,
-) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(18.dp),
-        color = Cockpit.surfaceVariant,
-        shadowElevation = 4.dp,
-    ) {
-        Column(Modifier.padding(horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            if (feedback != null) {
-                Text(
-                    feedback, modifier = Modifier.padding(top = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
-                    color = Cockpit.error, style = MaterialTheme.typography.labelSmall,
-                )
+    onStep: (Offset) -> Boolean,
+): Modifier {
+    val density = LocalDensity.current
+    val stepPx = with(density) { 24.dp.toPx() }
+    val selectCallback by rememberUpdatedState(onSelect)
+    val startCallback by rememberUpdatedState(onStart)
+    val moveCallback by rememberUpdatedState(onMove)
+    val endCallback by rememberUpdatedState(onEnd)
+    val cancelCallback by rememberUpdatedState(onCancel)
+    val stepCallback by rememberUpdatedState(onStep)
+    return pointerInput(control) { detectTapGestures(onTap = { selectCallback() }) }
+        .pointerInput(control, viewport) {
+            detectDragGestures(
+                onDragStart = {
+                    selectCallback()
+                    startCallback()
+                },
+                onDrag = { change, delta ->
+                    change.consume()
+                    moveCallback(delta)
+                },
+                onDragEnd = { endCallback() },
+                onDragCancel = { cancelCallback() },
+            )
+        }.semantics {
+            contentDescription = "Move ${control.nameInMenu}"
+            onClick("Select") {
+                selectCallback()
+                true
             }
-            if (selected != null && resizing) {
-                Text(
-                    "${selected.label} · ${(scale * 100f).roundToInt()}%",
-                    style = MaterialTheme.typography.labelMedium,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-                Row(Modifier.widthIn(max = 420.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(
-                        onClick = { onResize(scale - CONTROL_SCALE_STEP) },
-                        enabled = scale > MIN_CONTROL_SCALE,
-                    ) { Text("Smaller") }
-                    Slider(
-                        value = scale,
-                        onValueChange = onResize,
-                        valueRange = MIN_CONTROL_SCALE..MAX_CONTROL_SCALE,
-                        modifier = Modifier.weight(1f).semantics { contentDescription = "Control size" },
-                    )
-                    TextButton(
-                        onClick = { onResize(scale + CONTROL_SCALE_STEP) },
-                        enabled = scale < MAX_CONTROL_SCALE,
-                    ) { Text("Larger") }
-                }
-            }
-            FlowRow(
-                horizontalArrangement = Arrangement.Center,
-                itemVerticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (selected != null) {
-                    if (selected == Control.TILT) {
-                        TextButton(onClick = onToggleTiltTarget) { Text("Steers: ${tiltTarget.shortLabel}") }
-                    }
-                    TextButton(onClick = onToggleSize) { Text(if (resizing) "Close size" else "Size") }
-                    TextButton(onClick = onRemove) { Text("Remove") }
-                }
-                TextButton(onClick = onToggleMenu) { Text(if (showMenu) "Close menu" else "Add controls") }
-                TextButton(onClick = onMoveDock) { Text(if (dockAtTop) "Dock bottom" else "Dock top") }
-                TextButton(onClick = onCancel) { Text("Cancel") }
-                Button(onClick = onSave) { Text("Done") }
-            }
+            customActions = listOf(
+                CustomAccessibilityAction("Move left") { stepCallback(Offset(-stepPx, 0f)) },
+                CustomAccessibilityAction("Move right") { stepCallback(Offset(stepPx, 0f)) },
+                CustomAccessibilityAction("Move up") { stepCallback(Offset(0f, -stepPx)) },
+                CustomAccessibilityAction("Move down") { stepCallback(Offset(0f, stepPx)) },
+            )
         }
-    }
 }
 
 @Composable
-private fun Modifier.place(bounds: ControlBounds): Modifier {
+internal fun Modifier.place(bounds: ControlBounds): Modifier {
     val density = LocalDensity.current
     return absoluteOffset { IntOffset(bounds.x.roundToInt(), bounds.y.roundToInt()) }
         .size(with(density) { bounds.width.toDp() }, with(density) { bounds.height.toDp() })
-}
-
-private enum class PaletteTab(val label: String, val controls: List<Control>) {
-    BUTTONS("Buttons", listOf(Control.A, Control.B, Control.X, Control.Y, Control.LB, Control.RB, Control.VIEW, Control.MENU, Control.GUIDE, Control.SHARE)),
-    STICKS("Sticks", listOf(Control.DPAD, Control.LS, Control.RS, Control.LS_CLICK, Control.RS_CLICK)),
-    TRIGGERS("Triggers", listOf(Control.LT_ANALOG, Control.RT_ANALOG, Control.LT_BUTTON, Control.RT_BUTTON)),
-    MORE("More", listOf(Control.TILT, Control.STEERING, Control.LEFT, Control.RIGHT, Control.BRAKE)),
-}
-
-@Composable
-private fun ControlPalette(
-    layout: ControlLayout,
-    sensorAvailable: Boolean,
-    origin: Offset,
-    onPreset: (Boolean) -> Unit,
-    onAdd: (Control) -> Unit,
-    onStartDrag: (Control, Offset) -> Unit,
-    onDrag: (Offset) -> Unit,
-    onEndDrag: () -> Unit,
-    onCancelDrag: () -> Unit,
-    modifier: Modifier,
-) {
-    var tab by remember { mutableStateOf(PaletteTab.BUTTONS) }
-    val dragStart by rememberUpdatedState(onStartDrag)
-    val move by rememberUpdatedState(onDrag)
-    val end by rememberUpdatedState(onEndDrag)
-    val cancel by rememberUpdatedState(onCancelDrag)
-    val canvasOrigin by rememberUpdatedState(origin)
-    Surface(modifier, shape = RoundedCornerShape(18.dp), color = Cockpit.surfaceVariant, tonalElevation = 4.dp) {
-        Column(Modifier.padding(horizontal = 8.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                for (section in PaletteTab.entries) {
-                    FilterChip(selected = tab == section, onClick = { tab = section }, label = {
-                        Text(section.label, style = MaterialTheme.typography.labelSmall)
-                    })
-                }
-            }
-            Column(
-                Modifier.weight(1f).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(3.dp),
-            ) {
-                Text("Drag onto the layout or tap to add", style = MaterialTheme.typography.labelSmall)
-                for (line in tab.controls.chunked(2)) {
-                    Row(Modifier.fillMaxWidth()) {
-                        for (control in line) key(control) {
-                            val enabled = control !in layout && (control != Control.TILT || sensorAvailable)
-                            var itemOrigin by remember { mutableStateOf(Offset.Zero) }
-                            val tile = Modifier.weight(1f).onGloballyPositioned { itemOrigin = it.positionInRoot() }
-                            val gesture = if (enabled) Modifier.pointerInput(control) {
-                                detectDragGestures(
-                                    onDragStart = { touch -> dragStart(control, itemOrigin - canvasOrigin + touch) },
-                                    onDrag = { change, delta ->
-                                        change.consume()
-                                        move(delta)
-                                    },
-                                    onDragEnd = { end() },
-                                    onDragCancel = { cancel() },
-                                )
-                            } else Modifier
-                            TextButton(modifier = tile.then(gesture), enabled = enabled, onClick = { onAdd(control) }) {
-                                Text(control.nameInMenu, style = MaterialTheme.typography.labelMedium, maxLines = 1)
-                            }
-                        }
-                        if (line.size == 1) Box(Modifier.weight(1f))
-                    }
-                }
-                if (tab == PaletteTab.MORE) {
-                    Row {
-                        TextButton(onClick = { onPreset(false) }) { Text("Xbox default") }
-                        TextButton(onClick = { onPreset(true) }) { Text("Driving layout") }
-                    }
-                }
-            }
-        }
-    }
 }
