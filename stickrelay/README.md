@@ -1,67 +1,139 @@
-# StickRelay
+<div align="center">
+  <img src="./assets/banner.jpg" width="100%" alt="StickRelay — a phone with illuminated gamepad controls" />
+  <h1><img src="./assets/icon.png" width="40" alt="" align="absmiddle" /> StickRelay</h1>
+  <p>Turn your Android phone or tablet into a customizable Xbox 360 gamepad for Windows over Wi-Fi or USB.</p>
+  <p>
+    <img src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white" alt="Android 8.0+" />
+    <img src="https://img.shields.io/badge/Windows-x64-0078D4" alt="Windows x64 build" />
+    <img src="https://img.shields.io/badge/Kotlin-Compose-7F52FF?logo=kotlin&logoColor=white" alt="Kotlin and Jetpack Compose" />
+    <img src="https://img.shields.io/badge/Rust-1.88%2B-D18B66?logo=rust&logoColor=white" alt="Rust 1.88+" />
+    <img src="https://img.shields.io/badge/License-unspecified-64748B" alt="License unspecified" />
+  </p>
+  <p>
+    <a href="https://github.com/ChrisMisquith/projects/releases/download/stickrelay-v0.6.0/StickRelay-0.6.0-debug.apk"><img src="https://img.shields.io/badge/Download-Android_APK-167C65?style=for-the-badge&logo=android&logoColor=white" alt="Download Android APK" /></a>
+    <a href="https://github.com/ChrisMisquith/projects/releases/download/stickrelay-v0.6.0/StickRelay-0.6.0-windows-x64.zip"><img src="https://img.shields.io/badge/Download-Windows_x64_ZIP-315BB3?style=for-the-badge" alt="Download Windows x64 ZIP" /></a>
+  </p>
+  <p><a href="https://github.com/ChrisMisquith/projects/releases/tag/stickrelay-v0.6.0">0.6.0 prerelease &amp; checksums</a> · <a href="#quick-start">Quick start</a> · <a href="#build-from-source">Build from source</a></p>
+</div>
 
-StickRelay is a native Android gamepad with a customizable fullscreen layout. Its Windows receiver presents Android input to games as a virtual Xbox 360 controller.
+## Demo & screenshots
 
-## Controls
+<table>
+  <tr>
+    <td width="50%" align="center"><a href="./assets/controller-ui.png"><img src="./assets/controller-ui.png" width="400" alt="Nothing Phone (2) gamepad showing 61 percent right trigger pressure" /></a><br /><strong>Analog throttle</strong> · RT at 61%</td>
+    <td width="50%" align="center"><a href="./assets/driving.png"><img src="./assets/driving.png" width="400" alt="Driving preset in the phone editor with steering buttons, brake and pedals" /></a><br /><strong>Driving preset</strong> · layout preview</td>
+  </tr>
+  <tr>
+    <td align="center"><a href="./assets/tablet-editor.png"><img src="./assets/tablet-editor.png" width="400" alt="Galaxy Tab S9 with the Add controls palette open beside the layout grid" /></a><br /><strong>Galaxy Tab S9</strong> · control palette</td>
+    <td align="center"><a href="./assets/receiver.png"><img src="./assets/receiver.png" width="246" alt="Windows receiver with its local address masked and the Start receiver button visible" /></a><br /><strong>Windows</strong> · receiver setup</td>
+  </tr>
+</table>
 
-- The default layout includes A/B/X/Y, a D-pad, both sticks and stick clicks, LB/RB, analog LT/RT, View, Menu, Guide, and Share.
-- Analog triggers respond across their full width and show the current pressure. LT and RT can each switch to a digital hold button.
-- **Edit layout** opens a canvas for adding, moving, removing, and resizing controls. Drag the corner or edge handles on a selected control to stretch its width and height (like an image), or tap **Size** for exact Width/Height sliders, a **Lock ratio** toggle, and a **Reset** button. The **Add controls** menu shows scaled control previews and adapts to phone and tablet screen sizes. The toolbar can dock at either edge. **Done** saves the layout on the device.
-- Select a control and open **Size** for a 40–260% slider and 5% adjustments. Larger sizes depend on the space around the control. Button labels follow the control size. The D-pad keeps diagonal input in its smaller touch area.
-- **Add controls → More** includes tilt steering and the driving preset. A manual stick takes priority over tilt until released.
+## Key features
 
-## Control settings
+- **Tune each input.** Set independent deadzones and full-output thresholds for both sticks and triggers. By default, the top 15% of trigger travel gives full pressure.
+- **Steer by tilt.** Calibrate at a comfortable angle and route steering to either stick. Touch that stick to take manual control until you release it.
+- **Build your layout.** Drag controls from the palette, switch between analog and digital triggers, and resize controls from 40% to 260% where space allows.
+- **Recover from a dropped connection.** The receiver rejects stale snapshots and releases every input after 200 ms without fresh state.
+- **Feel game feedback.** Forward Xbox rumble to the Android vibrator, with separate switches for game rumble, full LT, full RT and tilt calibration.
 
-Open **Edit layout → Control settings**. Selecting a trigger or stick in the editor first opens its tab. **Apply** updates the draft. Tap **Done** in the editor to save, or **Cancel** to discard the draft. Use **Reset this response** to reset one control, or **Reset all control settings** for the original defaults.
+## How it works
 
-- **LT and RT** respond independently. By default the bottom 5% is neutral, the middle 80% scales smoothly, and the top 15% gives full pressure. Set the deadzone to 0% and full output to 100% for the original travel. Full-pressure highlighting is optional. Digital triggers are unaffected.
-- **LS and RS** each have a radial deadzone and a full-output threshold. The defaults are 8% and 100% of stick travel. Lower the threshold to reach maximum output sooner.
-- **Tilt** defaults to a 2° deadzone and full steering at 35°. Lower the full-steering angle for faster turns. Tap Tilt to start at your current angle. Tap again to recenter or hold to turn off. Disable tap-to-recenter for the previous tap-to-toggle and hold-to-recenter behavior.
-- **Vibration** has separate switches for full LT, full RT, tilt calibration and PC rumble. Turn off all four for silent controller feedback. Trigger pulses rearm below 95% output. Local pulses have adjustable duration and, where supported, strength. Active game rumble takes priority.
+```mermaid
+flowchart TD
+    A["Android touch and orientation sensors"] --> B["Kotlin controller state"]
+    B --> C["16-byte input snapshot"]
+    C -->|"Wi-Fi · UDP 5555"| R["Rust receiver"]
+    C -->|"USB · framed TCP via adb reverse"| U["Windows loopback bridge"]
+    U -->|"Local UDP"| R
+    R --> V["Validate sender, packet and sequence"]
+    V --> W["ViGEmBus virtual Xbox 360 controller"]
+    W -->|"XInput"| G["Windows game"]
+    G -.->|"Motor request"| W
+    W -.->|"Rumble notification"| R
+    R -.->|"4-byte feedback over the active link"| H["Android vibration"]
+```
 
-## Connect to Windows
+Android targets **200 snapshots per second** during streaming. That is a 5 ms send interval. End-to-end input latency also depends on the network, Windows and the game.
 
-Install ViGEmBus 1.22.0. Double-click `host/target/debug/stickrelay.exe` and choose **Start receiver**. Keep `tilt-controller-host.exe` in the same folder. The window shows the PC address, connection status, and input rate. **Game Controllers** opens the Windows panel for checking input, and **Stop receiver** removes the virtual controller. [ViGEmBus installer](https://github.com/nefarius/ViGEmBus/releases/tag/v1.22.0)
+## Quick start
 
-To build the two executables from source, install the Rust MSVC toolchain and run these commands once from the project root.
+1. **Windows** — Install [ViGEmBus 1.22.0](https://github.com/nefarius/ViGEmBus/releases/tag/v1.22.0). Extract the [Windows x64 ZIP](https://github.com/ChrisMisquith/projects/releases/download/stickrelay-v0.6.0/StickRelay-0.6.0-windows-x64.zip). Keep `stickrelay.exe` and `tilt-controller-host.exe` together. Open **stickrelay.exe → Start receiver**.
+2. **Android** — Install the [debug APK](https://github.com/ChrisMisquith/projects/releases/download/stickrelay-v0.6.0/StickRelay-0.6.0-debug.apk) on Android 8.0 or newer. Open **PC** in the gamepad toolbar.
+3. **Connect** — Choose one route below, then tap **Connect → Play**. One Android device controls the gamepad at a time.
+4. **Verify** — On Windows, select **Game Controllers → Xbox 360 Controller → Properties → Test**. Move a stick and press A. **Stop receiver** removes the virtual controller.
+
+| Route | Windows | Android |
+| --- | --- | --- |
+| **Wi-Fi** | Join the same trusted network. Check the displayed address and six-digit PIN. Choose **Allow Wi-Fi** if offered on a trusted Private network. | Select **Wi-Fi**, pick the matching PC or enter its IPv4 address, then enter the current PIN. |
+| **USB** | Connect a data cable and click **Set up USB**. If prompted, extract [Android Platform Tools](https://developer.android.com/tools/releases/platform-tools) beside the app so it can find `platform-tools/adb.exe`. | Enable **Developer options → USB debugging**, authorize your own PC and select **USB** once Windows reports it ready. |
+
+> [!IMPORTANT]
+> The prerelease includes a debug-signed APK and unsigned Windows executables. The Wi-Fi PIN helps prevent accidental connections. The PIN and input packets travel unencrypted, so use a trusted LAN. Only authorize USB debugging on a trusted PC.
+
+## Build from source
+
+Run these PowerShell commands from the **repository root**. Android and Windows build independently.
+
+**Android** · JDK 25 for the Gradle daemon, Android SDK Platform 37 and Platform Tools. Set `ANDROID_HOME` to your SDK and connect one authorized device for installation.
 
 ```powershell
-Set-Location host
-cargo build --locked
+Push-Location .\stickrelay
+.\gradlew.bat :app:assembleDebug :app:testDebugUnitTest
+& "$env:ANDROID_HOME\platform-tools\adb.exe" install -r .\app\build\outputs\apk\debug\app-debug.apk
+& "$env:ANDROID_HOME\platform-tools\adb.exe" shell am start -n dev.tiltcontroller/.MainActivity
+Pop-Location
 ```
 
-### Wi-Fi
+**Windows x64** · Rust 1.88+ with the MSVC toolchain and Visual Studio C++ Build Tools. Install ViGEmBus before starting the receiver.
 
-1. Connect both devices to the same trusted network. In Windows, click **Refresh** to check the network. Only mark a network Private if you trust it.
-2. If offered, choose **Allow Wi-Fi** and approve the administrator prompt. This permits the receiver executable on UDP 5555 from the local subnet on Private networks. Explicit block rules require review in Windows Firewall.
-3. On Android, open **PC → Wi-Fi**. Discovery runs automatically. Check that the address matches the Windows window, or select it from the results. Enter the six-digit PIN from Windows and tap **Connect → Play**. On crowded layouts open **PC connection** from the editor.
-4. If discovery fails, enter the address manually. Guest networks can isolate devices. Use USB if this happens.
-
-The GUI generates a new PIN each time the receiver starts. It prevents accidental connections. The code and controller packets are unencrypted. Use a trusted network. The standalone CLI receiver is for development and does not enforce pairing.
-
-### USB
-
-1. Connect one Android device using a data cable. If Developer options are hidden, tap **Build number** seven times under **About phone**. Enable **USB debugging** in Developer options. Only authorize a computer you trust.
-2. In Windows click **Set up USB**. If ADB is missing, click **Get USB tools**. Extract [Android Platform Tools](https://developer.android.com/tools/releases/platform-tools) so the platform-tools folder containing adb.exe sits beside stickrelay.exe. Click the USB button again. Standard Android SDK and PATH installations are also detected.
-3. Approve debugging on your unlocked phone. When Windows says **USB ready**, choose **PC → USB → Connect → Play** on Android. USB setup monitors the cable and restores forwarding until the receiver stops. Unplug to clear forwarding and turn off debugging when finished.
-
-Use **Game Controllers → Xbox 360 Controller → Properties → Test** to check input. Only one active controller is supported.
-
-
-The app saves the selected address, sends input while it is in the foreground, and releases the controls when it leaves play. Enable rumble in the game to receive vibration on a device that supports it.
-
-## Build and run
-
-Open this directory in Android Studio with Android SDK Platform 37 and JDK 25 available. Select an Android device and run the `app` configuration. The minimum supported version is Android 8.0 (API 26).
-
-Build the debug APK and run the local unit tests with the Gradle wrapper:
-
-```sh
-./gradlew :app:assembleDebug :app:testDebugUnitTest
+```powershell
+Push-Location .\stickrelay\host
+cargo test --locked
+cargo build --release --locked --bins
+.\target\release\stickrelay.exe
+Pop-Location
 ```
 
-On Windows, use `gradlew.bat` with the same tasks. The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
+<details>
+<summary><strong>Control settings and layout presets</strong></summary>
 
-## Implementation
+Open **Edit layout → Add controls → More** for **Xbox default** and **Driving layout**. Move the dock if it covers a control. Use **Size** for separate width and height sliders or select **Lock ratio**. The editor checks for overlaps.
 
-The app uses Kotlin and Jetpack Compose. Input processing and layout geometry are unit-tested separately from the UI. Layouts store normalized positions and sizes in local preferences. Android's orientation sensor is active when tilt steering is part of the saved layout.
+| Control | Default response |
+| --- | --- |
+| Analog LT / RT | Neutral through 5% travel, full at 85%. Digital triggers are on/off. |
+| LS / RS | 8% radial deadzone, full at the edge. |
+| Tilt | 2° deadzone, full at 35°. Tap to calibrate or recenter, hold to turn off. Requires an orientation sensor. |
+
+**Control settings → Apply** updates the draft. Choose **Done** to save the layout and tuning together, or **Cancel** to discard the draft. Vibration strength depends on hardware support. The Share control has no dedicated Xbox 360 button bit.
+
+</details>
+
+<details>
+<summary><strong>Architecture and protocol</strong></summary>
+
+- [Android input](./app/src/main/java/dev/tiltcontroller/ControllerState.kt) resolves manual stick input and tilt. The [sender](./app/src/main/java/dev/tiltcontroller/transport/GamepadTransport.kt) keeps the latest analog state and queues discrete changes to preserve short taps between periodic updates.
+- [Kotlin](./app/src/main/java/dev/tiltcontroller/protocol/GamepadWire.kt) and [Rust](./host/src/protocol.rs) share a little-endian binary format. Each input snapshot contains type and version, a wrapping 16-bit sequence number, a button mask, four signed stick axes and two trigger bytes.
+- The [USB bridge](./host/src/wired.rs) reads length-prefixed TCP messages and relays them locally to the same [receiver](./host/src/receiver.rs) used for Wi-Fi. Pings and stale input cannot reset the watchdog.
+- The [Win32 app](./host/src/bin/stickrelay.rs) starts the receiver as a child process. The standalone receiver defaults to loopback and runs without GUI PIN pairing.
+
+</details>
+
+<details>
+<summary><strong>Troubleshooting and a PC-only demo</strong></summary>
+
+- **No PC listed?** Try **Find PC** or enter the address manually. Guest networks can isolate devices. A receiver restart generates a new PIN.
+- **Firewall blocked?** Use **Check Wi-Fi**. The optional rule covers the receiver executable on private networks, local subnet, UDP 5555. Moving the executable can require a new rule. Review explicit blocks in Windows Firewall.
+- **USB unavailable?** Check the data cable, debugging prompt and Platform Tools. Connect one USB device. Disable USB debugging when finished.
+- **No gamepad?** Check ViGEmBus and both Windows executables. Open `joy.cpl` to check input independently of the game.
+
+To test without a phone, build the Windows binaries, start the receiver in the GUI, disconnect Android and run this in a second PowerShell window from the repository root.
+
+```powershell
+.\stickrelay\host\target\release\test-sender.exe --port 5555 --seconds 10
+```
+
+Watch the stick sweeps, trigger ramps and button presses. The controller should return to rest after the sender stops.
+
+</details>
