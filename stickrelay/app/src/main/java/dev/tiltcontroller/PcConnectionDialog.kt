@@ -14,6 +14,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -40,13 +42,35 @@ internal fun PcConnectionDialog(
     var address by rememberSaveable { mutableStateOf(initial.address) }
     var portText by rememberSaveable { mutableStateOf(initial.port.toString()) }
     var wired by rememberSaveable { mutableStateOf(initial.wired) }
+    var pin by remember { mutableStateOf(initial.pin?.toString().orEmpty()) }
+    var advanced by rememberSaveable { mutableStateOf(initial.port != 5555) }
     val port = portText.toIntOrNull()?.takeIf { it in 1..65535 }
-    val endpoint = port?.let { PcEndpoint(address.trim(), it, wired) }
+    LaunchedEffect(wired) {
+        if (!wired && !searching && port != null) onSearch(port)
+    }
+    LaunchedEffect(discovered, searching, wired) {
+        if (!wired && !searching && searchedPort == port && discovered.size == 1 && address.isBlank()) {
+            address = discovered.first()
+        }
+    }
+    val endpoint = port?.let { PcEndpoint(address.trim(), it, wired, if (wired) null else pin.toIntOrNull()) }
+        ?.takeIf { wired || pin.length == 6 }
         ?.takeIf { runCatching(it::socketAddress).isSuccess }
 
+    val current = if (initial == endpoint) status else LinkStatus.OFFLINE
+    val connected = current == LinkStatus.CONNECTED
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("PC connection") },
+        title = {
+            Text(when (current) {
+                LinkStatus.CONNECTED -> if (wired) "USB connected" else "Wi-Fi connected"
+                LinkStatus.WRONG_PIN -> "Check the Wi-Fi PIN"
+                LinkStatus.BUSY -> "PC already in use"
+                LinkStatus.CONNECTING -> "Connecting…"
+                LinkStatus.WAITING, LinkStatus.FAILED -> if (wired) "Waiting for USB" else "PC not responding"
+                LinkStatus.OFFLINE -> "PC connection"
+            })
+        },
         text = {
             Column(
                 Modifier.verticalScroll(rememberScrollState()),
@@ -55,9 +79,14 @@ internal fun PcConnectionDialog(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(selected = !wired, onClick = { wired = false }, label = { Text("Wi-Fi") })
                     FilterChip(selected = wired, onClick = { wired = true }, label = { Text("USB") })
+                    if (!wired) {
+                        TextButton(onClick = { port?.let(onSearch) }, enabled = port != null && !searching) {
+                            Text(if (searching) "Scanning…" else "Find PC")
+                        }
+                    }
                 }
                 if (wired) {
-                    Text("Connect the USB cable and run adb reverse on the PC.")
+                    Text("On Windows, click Set up USB. Connect a data cable, enable USB debugging and approve this PC on your unlocked phone.")
                 } else {
                     OutlinedTextField(
                         value = address,
@@ -67,8 +96,16 @@ internal fun PcConnectionDialog(
                         modifier = Modifier.fillMaxWidth(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                     )
+                    OutlinedTextField(
+                        value = pin,
+                        onValueChange = { if (it.length <= 6 && it.all { c -> c in '0'..'9' }) pin = it },
+                        label = { Text("6-digit PIN on your PC") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    )
                 }
-                OutlinedTextField(
+                if (advanced) OutlinedTextField(
                     value = portText,
                     onValueChange = { if (it.length <= 5 && it.all { char -> char in '0'..'9' }) portText = it },
                     label = { Text("Port") },
@@ -77,9 +114,6 @@ internal fun PcConnectionDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 )
                 if (!wired) {
-                    TextButton(onClick = { port?.let(onSearch) }, enabled = port != null && !searching) {
-                        Text(if (searching) "Looking for PCs…" else "Find PC")
-                    }
                     if (!searching && port != null && searchedPort == port) {
                         if (discovered.isEmpty()) Text("No PC found. Enter your PC's Wi-Fi address.")
                         discovered.forEach { found ->
@@ -87,18 +121,28 @@ internal fun PcConnectionDialog(
                         }
                     }
                 }
-                when (status) {
+                TextButton(onClick = { advanced = !advanced }) {
+                    Text(if (advanced) "Hide port" else "Port $portText")
+                }
+                when (current) {
                     LinkStatus.OFFLINE -> {}
                     LinkStatus.CONNECTING -> Text("Waiting for the Windows receiver…")
                     LinkStatus.CONNECTED -> Text("Windows receiver is responding. Close to play.")
-                    LinkStatus.WAITING, LinkStatus.FAILED ->
-                        Text("PC isn't responding. Check that the receiver is running and the address or USB setup matches.")
+                    LinkStatus.WRONG_PIN -> Text("PIN changed or incorrect. Enter the code from StickRelay on Windows.")
+                    LinkStatus.BUSY -> Text("Another controller is playing. Disconnect it and retry.")
+                    LinkStatus.WAITING, LinkStatus.FAILED -> Text(
+                        if (wired) "Check Set up USB on the PC. Retrying automatically."
+                        else "Check the PC address and Wi-Fi setup. Both devices need the same trusted network.",
+                    )
                 }
                 if (canDisconnect) TextButton(onClick = onDisconnect) { Text("Disconnect") }
             }
         },
         confirmButton = {
-            Button(onClick = { endpoint?.let(onConnect) }, enabled = endpoint != null) { Text("Connect") }
+            Button(
+                onClick = { if (connected) onDismiss() else endpoint?.let(onConnect) },
+                enabled = endpoint != null && current != LinkStatus.CONNECTING,
+            ) { Text(if (connected) "Play" else "Connect") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Close") } },
     )

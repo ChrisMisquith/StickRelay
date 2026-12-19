@@ -1,5 +1,11 @@
 #[path = "process.rs"]
 mod process;
+#[path = "setup.rs"]
+mod setup;
+use setup::{Usb, Wifi};
+use std::sync::mpsc::{self, Receiver};
+use std::time::{Duration, Instant};
+use windows_sys::Win32::UI::Shell::ShellExecuteW;
 
 use std::io;
 use std::net::{Ipv4Addr, UdpSocket};
@@ -28,6 +34,9 @@ const START: usize = 101;
 const COPY: usize = 102;
 const TEST: usize = 103;
 const ADDRESS: usize = 104;
+const WIFI: usize = 105;
+const USB: usize = 106;
+const CHECK: usize = 107;
 const ACTION: u32 = WM_APP + 1;
 const CLOSE: u32 = WM_APP + 2;
 
@@ -73,7 +82,7 @@ pub fn run() -> io::Result<()> {
     let scale = |value: i32| (value * dpi as i32 + 48) / 96;
     let body = Font::new(scale(15), FW_NORMAL);
     let title = Font::new(scale(26), FW_SEMIBOLD);
-    let window = create_window(scale(444), scale(284), dpi)?;
+    let window = create_window(scale(494), scale(476), dpi)?;
     let mut app = match Desktop::create(window, scale, &body, &title) {
         Ok(app) => app,
         Err(error) => {
@@ -192,7 +201,7 @@ unsafe extern "system" fn window_proc(
     // The window procedure posts actions so UI changes happen outside reentrant Win32 callbacks.
     unsafe {
         match message {
-            WM_COMMAND if matches!(wparam, START | COPY | TEST) => {
+            WM_COMMAND if matches!(wparam, START | COPY | TEST | WIFI | USB | CHECK) => {
                 PostMessageW(window, ACTION, wparam, 0);
                 0
             }
@@ -217,6 +226,19 @@ unsafe extern "system" fn window_proc(
 }
 
 struct Desktop {
+    window: HWND,
+    wifi: HWND,
+    usb: HWND,
+    wifi_note: HWND,
+    usb_note: HWND,
+    pin: HWND,
+    wifi_state: Wifi,
+    usb_state: Option<Usb>,
+    wifi_check: Option<Receiver<Wifi>>,
+    usb_check: Option<Receiver<Usb>>,
+    wifi_due: Instant,
+    usb_due: Instant,
+    usb_enabled: bool,
     status: HWND,
     detail: HWND,
     address: HWND,
@@ -270,24 +292,24 @@ impl Desktop {
             w!("Receiver stopped"),
             0,
             0,
-            [24, 21, 396, 36],
+            [24, 18, 446, 36],
             title,
         )?;
-        let detail = control(w!("STATIC"), w!(""), 0, 0, [24, 64, 396, 62], body)?;
+        let detail = control(w!("STATIC"), w!(""), 0, 0, [24, 58, 446, 55], body)?;
         control(
             w!("STATIC"),
             w!("PC address"),
             0,
             0,
-            [24, 144, 170, 20],
+            [24, 122, 270, 20],
             body,
         )?;
         control(
             w!("STATIC"),
-            w!("Port 5555"),
+            w!("Wi-Fi PIN"),
             0,
             0,
-            [322, 144, 98, 20],
+            [348, 122, 118, 20],
             body,
         )?;
         let address = control(
@@ -295,7 +317,7 @@ impl Desktop {
             w!(""),
             WS_BORDER | WS_TABSTOP | ES_READONLY as u32,
             ADDRESS,
-            [24, 171, 181, 26],
+            [24, 150, 181, 28],
             body,
         )?;
         let copy = control(
@@ -303,7 +325,7 @@ impl Desktop {
             w!("Copy address"),
             WS_TABSTOP,
             COPY,
-            [214, 170, 106, 28],
+            [214, 149, 110, 30],
             body,
         )?;
         let toggle = control(
@@ -311,7 +333,7 @@ impl Desktop {
             w!("Start receiver"),
             WS_TABSTOP | BS_DEFPUSHBUTTON as u32,
             START,
-            [24, 226, 148, 34],
+            [24, 417, 148, 34],
             body,
         )?;
         let test = control(
@@ -319,10 +341,57 @@ impl Desktop {
             w!("Game Controllers"),
             WS_TABSTOP,
             TEST,
-            [182, 226, 150, 34],
+            [182, 417, 150, 34],
+            body,
+        )?;
+        let pin = control(w!("STATIC"), w!("—"), 0, 0, [348, 144, 122, 38], title)?;
+        let wifi = control(
+            w!("BUTTON"),
+            w!("Check Wi-Fi"),
+            WS_TABSTOP,
+            WIFI,
+            [24, 206, 136, 36],
+            body,
+        )?;
+        let wifi_note = control(
+            w!("STATIC"),
+            w!("Checking Windows network settings…"),
+            0,
+            0,
+            [177, 201, 293, 88],
+            body,
+        )?;
+        let usb = control(
+            w!("BUTTON"),
+            w!("Set up USB"),
+            WS_TABSTOP,
+            USB,
+            [24, 309, 136, 36],
+            body,
+        )?;
+        let usb_note = control(w!("STATIC"), w!(""), 0, 0, [177, 304, 293, 96], body)?;
+        control(
+            w!("BUTTON"),
+            w!("Refresh"),
+            WS_TABSTOP,
+            CHECK,
+            [342, 417, 128, 34],
             body,
         )?;
         let mut app = Self {
+            window,
+            pin,
+            wifi,
+            usb,
+            wifi_note,
+            usb_note,
+            wifi_state: Wifi::Unknown,
+            usb_state: None,
+            wifi_check: None,
+            usb_check: None,
+            wifi_due: Instant::now(),
+            usb_due: Instant::now(),
+            usb_enabled: false,
             status,
             detail,
             address,
@@ -351,6 +420,21 @@ impl Desktop {
                 SendMessageW(self.address, WM_COPY, 0, 0);
                 SendMessageW(self.address, EM_SETSEL, 0, 0);
             },
+            CHECK => {
+                self.refresh_address();
+                self.wifi_due = Instant::now();
+                self.usb_due = Instant::now();
+            }
+            WIFI => self.wifi_action(),
+            USB => {
+                if self.usb_state == Some(Usb::Missing) && setup::adb_path().is_none() {
+                    self.open("https://developer.android.com/tools/releases/platform-tools");
+                } else {
+                    self.usb_enabled = true;
+                    self.usb_due = Instant::now();
+                    set_text(self.usb_note, "Checking USB cable and phone authorization…");
+                }
+            }
             TEST => {
                 let explorer = std::env::var_os("SystemRoot")
                     .map(std::path::PathBuf::from)
@@ -365,6 +449,162 @@ impl Desktop {
                 }
             }
             _ => {}
+        }
+    }
+
+    fn open(&self, target: &str) {
+        let file = wide(target);
+        if unsafe {
+            ShellExecuteW(
+                self.window,
+                w!("open"),
+                file.as_ptr(),
+                null(),
+                null(),
+                SW_SHOWNORMAL,
+            )
+        } as isize
+            <= 32
+        {
+            show_error("Windows could not open the requested settings.");
+        }
+    }
+
+    fn wifi_action(&mut self) {
+        match self.wifi_state {
+            Wifi::Public => self.open("ms-settings:network-status"),
+            Wifi::Blocked => self.open("firewall.cpl"),
+            Wifi::Missing => {
+                let prompt = w!(
+                    "Allow StickRelay to receive UDP port 5555 from the local subnet on Private networks only? Windows will request administrator approval. Only use this on networks you trust."
+                );
+                if unsafe {
+                    MessageBoxW(
+                        self.window,
+                        prompt,
+                        w!("Set up Wi-Fi"),
+                        MB_YESNO | MB_DEFBUTTON2 | MB_ICONQUESTION,
+                    )
+                } != IDYES
+                {
+                    return;
+                }
+                let Ok(exe) = std::env::current_exe() else {
+                    return;
+                };
+                let path = exe.with_file_name("tilt-controller-host.exe");
+                if !path.is_file() {
+                    show_error("Keep both StickRelay executables together.");
+                    return;
+                }
+                let mut system = [0u16; 512];
+                let len = unsafe {
+                    windows_sys::Win32::System::SystemInformation::GetSystemDirectoryW(
+                        system.as_mut_ptr(),
+                        system.len() as u32,
+                    )
+                } as usize;
+                if len == 0 || len >= system.len() {
+                    show_error("Windows system folder unavailable.");
+                    return;
+                }
+                let netsh = wide(&format!(
+                    "{}\\netsh.exe",
+                    String::from_utf16_lossy(&system[..len])
+                ));
+                let args = wide(&format!(
+                    r#"advfirewall firewall add rule name="StickRelay Wi-Fi (Private UDP 5555)" dir=in action=allow program="{}" protocol=UDP localport=5555 remoteip=LocalSubnet profile=private enable=yes"#,
+                    path.display()
+                ));
+                // Only elevate the system firewall utility with the fixed rule above.
+                if unsafe {
+                    ShellExecuteW(
+                        self.window,
+                        w!("runas"),
+                        netsh.as_ptr(),
+                        args.as_ptr(),
+                        null(),
+                        SW_HIDE,
+                    )
+                } as isize
+                    <= 32
+                {
+                    set_text(
+                        self.wifi_note,
+                        "Setup cancelled or denied. Choose Allow Wi-Fi to retry, or use USB.",
+                    );
+                    return;
+                }
+                set_text(self.wifi_note, "Checking the Private network rule…");
+                enable(self.wifi, false);
+            }
+            _ => self.refresh_address(),
+        }
+        self.wifi_due = Instant::now() + Duration::from_secs(2);
+    }
+
+    fn setup_tick(&mut self) {
+        let now = Instant::now();
+        if let Some(check) = &self.wifi_check {
+            match check.try_recv() {
+                Err(mpsc::TryRecvError::Empty) => {}
+                result => {
+                    let status = result.unwrap_or(Wifi::Unknown);
+                    self.wifi_state = status;
+                    self.wifi_check = None;
+                    self.wifi_due = now + Duration::from_secs(20);
+                    self.refresh_address();
+                    set_text(self.wifi_note, status.message());
+                    set_text(
+                        self.wifi,
+                        match status {
+                            Wifi::Public => "Network settings",
+                            Wifi::Blocked => "Firewall settings",
+                            Wifi::Missing => "Allow Wi-Fi",
+                            _ => "Check Wi-Fi",
+                        },
+                    );
+                    enable(self.wifi, true);
+                }
+            }
+        } else if now >= self.wifi_due {
+            let (tx, rx) = mpsc::channel();
+            self.wifi_check = Some(rx);
+            std::thread::spawn(move || {
+                let _ = tx.send(setup::check_wifi());
+            });
+        }
+        if !self.usb_enabled || self.stopping {
+            return;
+        }
+        if let Some(check) = &self.usb_check {
+            match check.try_recv() {
+                Err(mpsc::TryRecvError::Empty) => {}
+                result => {
+                    let status = result.unwrap_or(Usb::Error);
+                    self.usb_state = Some(status);
+                    self.usb_check = None;
+                    self.usb_due =
+                        now + Duration::from_secs(if status == Usb::Ready { 5 } else { 2 });
+                    self.usb_enabled = !matches!(status, Usb::Error | Usb::Conflict | Usb::Missing);
+                    set_text(self.usb_note, status.message());
+                    set_text(
+                        self.usb,
+                        match status {
+                            Usb::Missing => "Get USB tools",
+                            Usb::Ready => "Check USB",
+                            _ => "Retry USB",
+                        },
+                    );
+                    enable(self.usb, true);
+                }
+            }
+        } else if now >= self.usb_due {
+            let (tx, rx) = mpsc::channel();
+            self.usb_check = Some(rx);
+            std::thread::spawn(move || {
+                let _ = tx.send(setup::usb());
+            });
         }
     }
 
@@ -410,6 +650,9 @@ impl Desktop {
     }
 
     fn tick(&mut self) {
+        if !self.closing {
+            self.setup_tick();
+        }
         let Some(receiver) = self.receiver.as_mut() else {
             return;
         };
@@ -419,7 +662,20 @@ impl Desktop {
             match update {
                 Update::Error(error) => self.error = Some(error),
                 _ if self.stopping => {}
-                Update::Ready => {
+                Update::Ready { pin, usb } => {
+                    set_text(self.pin, &pin);
+                    enable(self.usb, usb);
+                    if !usb {
+                        set_text(
+                            self.usb_note,
+                            "TCP 5555 is busy. Close the other listener and restart the receiver.",
+                        );
+                    } else {
+                        set_text(
+                            self.usb_note,
+                            "Connect a data cable and choose Set up USB. Approve USB debugging only on a trusted PC.",
+                        );
+                    }
                     self.show_waiting();
                     enable(self.test, true);
                 }
@@ -474,12 +730,22 @@ impl Desktop {
         set_text(self.status, "Waiting for Android");
         set_text(
             self.detail,
-            "On Android, open PC → Wi-Fi → Find PC and choose this computer.",
+            "Open PC on Android. Choose Wi-Fi and enter the PIN below, or set up USB with a data cable.",
         );
     }
 
     fn show_stopped(&mut self) {
         self.stopping = false;
+        self.usb_enabled = false;
+        self.usb_check = None;
+        self.usb_state = None;
+        set_text(self.pin, "—");
+        set_text(self.usb, "Set up USB");
+        set_text(
+            self.usb_note,
+            "Start the receiver to set up USB. Android requires USB debugging and a data cable.",
+        );
+        enable(self.usb, false);
         if let Some(error) = &self.error {
             set_text(self.status, "Receiver error");
             set_text(self.detail, error);

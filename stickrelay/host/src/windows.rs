@@ -128,8 +128,28 @@ fn run_receiver(
             None
         }
     };
+    let mut pin = None;
     if gui {
-        let _ = writeln!(io::stdout().lock(), "READY");
+        use windows_sys::Win32::Security::Cryptography::{
+            BCRYPT_USE_SYSTEM_PREFERRED_RNG, BCryptGenRandom,
+        };
+        let mut bytes = [0u8; 4];
+        // SAFETY: the system RNG fills the four-byte array with a null provider.
+        if unsafe {
+            BCryptGenRandom(
+                std::ptr::null_mut(),
+                bytes.as_mut_ptr(),
+                4,
+                BCRYPT_USE_SYSTEM_PREFERRED_RNG,
+            )
+        } < 0
+        {
+            stop.store(true, Ordering::Relaxed);
+            return Err("Could not generate a pairing code".into());
+        }
+        let code = 100000 + u32::from_le_bytes(bytes) % 900000;
+        pin = Some(code);
+        let _ = writeln!(io::stdout().lock(), "READY\t{code}\t{}", usb.is_some());
     } else {
         println!(
             "Xbox 360 controller ready | UDP {} | Ctrl+C to unplug",
@@ -139,7 +159,7 @@ fn run_receiver(
             println!("USB available | adb reverse tcp:{port} tcp:{port}");
         }
     }
-    let result = receiver::run(&socket, &mut pad, &stop, |status| {
+    let result = receiver::run(&socket, &mut pad, &stop, pin, |status| {
         if gui {
             let _ = writeln!(
                 io::stdout().lock(),

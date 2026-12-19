@@ -29,6 +29,19 @@ class SteeringTest {
     }
 
     @Test
+    fun `custom tilt response respects a new center and both limits`() {
+        val steering = TiltSteering()
+        val response = Response(4, 20)
+        steering.update(orientation(20.0, 5.0), response)
+        steering.calibrate()
+        assertEquals(0f, steering.update(orientation(20.0, 8.0), response), 0f)
+        assertEquals(.5f, steering.update(orientation(20.0, 17.0), response), .0001f)
+        steering.calibrate()
+        assertEquals(0f, steering.update(orientation(20.0, 17.0), response), 0f)
+        assertEquals(-1f, steering.update(orientation(20.0, -5.0), response), 0f)
+    }
+
+    @Test
     fun `reset and recalibration clear the previous steering position`() {
         val steering = TiltSteering()
         steering.update(orientation(0.0, 0.0))

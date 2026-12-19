@@ -1,15 +1,13 @@
 package dev.tiltcontroller
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.captionBar
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -20,20 +18,10 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.waterfall
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.positionInWindow
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.semantics.stateDescription
-import androidx.core.view.ViewCompat
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -42,27 +30,30 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.zIndex
+import androidx.core.view.ViewCompat
 import dev.tiltcontroller.transport.LinkStatus
 import kotlin.math.roundToInt
 
 internal val Mint = Color(0xFF9CEAC9)
-private val EditButtonWidth = 104.dp
+internal val EditButtonWidth = 104.dp
 private val EditButtonHeight = 48.dp
 private val PcButtonWidth = 62.dp
 internal val Cockpit = darkColorScheme(
@@ -79,6 +70,7 @@ internal fun ControllerScreen(
     editing: Boolean,
     connectionStatus: LinkStatus,
     onConnection: () -> Unit,
+    onSettings: (Control?) -> Unit,
     onEdit: () -> Unit,
     onChangeLayout: (ControlLayout) -> Unit,
     onChangeTiltTarget: (Control) -> Unit,
@@ -113,7 +105,9 @@ internal fun ControllerScreen(
             val buttonWidthPx = with(density) { minOf(EditButtonWidth, maxWidth).toPx() }
             val buttonHeightPx = with(density) { EditButtonHeight.toPx() }
             val toolbarWidthPx = with(density) { (EditButtonWidth + PcButtonWidth).toPx() }
-            val (toolbarBounds, editBounds) = remember(layout, playfieldWidthPx, playfieldHeightPx, buttonWidthPx, buttonHeightPx, density, cutouts) {
+            val (toolbarBounds, editBounds) = remember(
+                layout, playfieldWidthPx, playfieldHeightPx, buttonWidthPx, buttonHeightPx, density, cutouts,
+            ) {
                 fun freeBounds(width: Float) = editButtonBounds(
                     layout, ControlSize(width, buttonHeightPx, playfieldWidthPx, playfieldHeightPx), cutouts,
                 ) { control ->
@@ -133,6 +127,7 @@ internal fun ControllerScreen(
                 layout = layout,
                 tiltTarget = tiltTarget,
                 editing = editing,
+                onSettings = onSettings,
                 onConnection = onConnection.takeIf { toolbarBounds == null },
                 onChangeLayout = onChangeLayout,
                 onChangeTiltTarget = onChangeTiltTarget,
@@ -144,58 +139,10 @@ internal fun ControllerScreen(
                 onInput = onInput,
             )
             if (!editing && editBounds != null) {
-                ControllerToolbar(connectionStatus, onEdit, onConnection.takeIf { toolbarBounds != null }, Modifier.place(editBounds))
-            }
-        }
-    }
-}
-
-@Composable
-private fun ControllerToolbar(status: LinkStatus, onEdit: () -> Unit, onPc: (() -> Unit)?, modifier: Modifier) {
-    val shape = RoundedCornerShape(13.dp)
-    val ink = Cockpit.onSurfaceVariant
-    val indicator = when (status) {
-        LinkStatus.CONNECTED -> Mint
-        LinkStatus.CONNECTING, LinkStatus.WAITING -> Color(0xFFFFCD78)
-        LinkStatus.FAILED -> Cockpit.error
-        LinkStatus.OFFLINE -> Cockpit.outline
-    }
-    Box(modifier, contentAlignment = Alignment.Center) {
-        // The visible surface is slimmer than the 48 dp tap targets.
-        Box(Modifier.fillMaxSize().padding(bottom = 10.dp).background(Cockpit.surface, shape)
-            .border(1.dp, Cockpit.outline.copy(alpha = .32f), shape))
-        Row(Modifier.fillMaxSize().clip(shape), verticalAlignment = Alignment.CenterVertically) {
-            Row(
-                Modifier.width(EditButtonWidth).fillMaxHeight().clickable(onClick = onEdit).padding(bottom = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Canvas(Modifier.size(13.dp)) {
-                    val tile = size.width * .42f
-                    for (i in 0..3) {
-                        val step = size.width - tile
-                        drawRoundRect(
-                            if (i == 1) Mint else ink, Offset(i % 2 * step, i / 2 * step),
-                            androidx.compose.ui.geometry.Size(tile, tile),
-                            androidx.compose.ui.geometry.CornerRadius(1.dp.toPx()),
-                        )
-                    }
-                }
-                Text("Edit layout", style = MaterialTheme.typography.labelMedium, color = ink, maxLines = 1)
-            }
-            if (onPc != null) {
-                Box(Modifier.padding(bottom = 10.dp).width(1.dp).height(18.dp).background(Cockpit.outline.copy(alpha = .38f)))
-                Row(
-                    Modifier.weight(1f).fillMaxHeight().clickable(onClick = onPc).padding(bottom = 10.dp).semantics {
-                        stateDescription = if (status == LinkStatus.OFFLINE) "Disconnected" else status.label
-                    },
-                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Canvas(Modifier.size(7.dp)) { drawCircle(indicator) }
-                    Text("PC", style = MaterialTheme.typography.labelMedium,
-                        color = if (status == LinkStatus.CONNECTED) Mint else ink)
-                }
+                ControllerToolbar(
+                    connectionStatus, onEdit, onConnection.takeIf { toolbarBounds != null },
+                    Modifier.place(editBounds),
+                )
             }
         }
     }
@@ -210,6 +157,7 @@ private fun ControlCanvas(
     tiltTarget: Control,
     editing: Boolean,
     onConnection: (() -> Unit)?,
+    onSettings: (Control?) -> Unit,
     onChangeLayout: (ControlLayout) -> Unit,
     onChangeTiltTarget: (Control) -> Unit,
     onDrivingLayout: () -> Unit,
@@ -483,6 +431,7 @@ private fun ControlCanvas(
                     onToggleMenu = { showMenu = !showMenu },
                     onMoveDock = { dockAtTop = !dockAtTop },
                     onConnection = onConnection,
+                    onSettings = { onSettings(chosenControl) },
                     onCancel = onCancel,
                     onSave = onSave,
                     modifier = Modifier.align(alignment).zIndex(6f).widthIn(max = minOf(dockWidth, ui.dockMaxWidth))

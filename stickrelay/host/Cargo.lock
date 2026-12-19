@@ -151,6 +151,7 @@ version = "0.1.0"
 dependencies = [
  "ctrlc",
  "vigem-rust",
+ "windows",
  "windows-sys",
 ]
 

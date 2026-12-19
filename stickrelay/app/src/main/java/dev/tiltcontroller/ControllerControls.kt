@@ -31,9 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -178,6 +176,7 @@ private fun DirectionPad(value: GamepadInput) {
 @Composable
 private fun Track(control: Control, value: Float, accent: Color, horizontal: Boolean) {
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        val full = !horizontal && value == 1f && LocalControlSettings.current.highlightFull
         val labelWidth = maxWidth * if (horizontal) .53f else .85f
         val amountWidth = maxWidth * if (horizontal) .32f else .85f
         val labelHeight = maxHeight * if (horizontal) .72f else .35f
@@ -199,7 +198,11 @@ private fun Track(control: Control, value: Float, accent: Color, horizontal: Boo
                 if (fillHeight > 0f) {
                     drawRect(
                         brush = Brush.verticalGradient(
-                            colors = listOf(accent.copy(alpha = .19f), accent.copy(alpha = .49f)),
+                            colors = if (full) {
+                                listOf(accent.copy(alpha = .45f), accent.copy(alpha = .75f))
+                            } else {
+                                listOf(accent.copy(alpha = .19f), accent.copy(alpha = .49f))
+                            },
                             startY = top,
                             endY = size.height,
                         ),
@@ -210,17 +213,19 @@ private fun Track(control: Control, value: Float, accent: Color, horizontal: Boo
             }
         }
         val label = if (horizontal) "Steering" else control.label
-        val amount = "${(value * 100f).roundToInt()}%"
+        val percent = (value * 100f).roundToInt()
+        val amount = if (!horizontal && value < 1f && percent == 100) "99%" else "$percent%"
+        val labels: @Composable () -> Unit = {
+            val ink = if (full) Cockpit.onPrimary else Cockpit.onSurface
+            ControlLabel(label, labelWidth, labelHeight, ink.copy(alpha = if (full) .95f else .65f), limit = 30f)
+            ControlLabel(amount, amountWidth, amountHeight, ink.copy(alpha = if (full) 1f else .89f), limit = 34f)
+        }
         if (horizontal) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(gap)) {
-                ControlLabel(label, labelWidth, labelHeight, Cockpit.onSurface.copy(alpha = .65f), limit = 30f)
-                ControlLabel(amount, amountWidth, amountHeight, Cockpit.onSurface.copy(alpha = .89f), limit = 34f)
+                labels()
             }
         } else {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                ControlLabel(label, labelWidth, labelHeight, Cockpit.onSurface.copy(alpha = .65f), limit = 30f)
-                ControlLabel(amount, amountWidth, amountHeight, Cockpit.onSurface.copy(alpha = .89f), limit = 34f)
-            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) { labels() }
         }
     }
 }
@@ -251,21 +256,24 @@ private fun TiltButton(
     onToggleTilt: () -> Unit,
     onCalibrate: () -> Unit,
 ) {
-    val haptics = LocalHapticFeedback.current
+    val settings = LocalControlSettings.current
+    val recenterOnTap = settings.tapToCenter && state.calibrated
     val interaction = if (editing) {
         Modifier
     } else {
         Modifier
             .combinedClickable(
                 enabled = state.sensorReady,
-                onClickLabel = if (state.calibrated) "Turn off tilt steering" else "Turn on and calibrate tilt steering",
-                onLongClickLabel = "Recalibrate tilt center",
-                role = Role.Button,
-                onClick = onToggleTilt,
-                onLongClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onCalibrate()
+                onClickLabel = when {
+                    recenterOnTap -> "Recenter tilt"
+                    state.calibrated -> "Turn off tilt steering"
+                    else -> "Turn on and calibrate tilt steering"
                 },
+                onLongClickLabel = if (recenterOnTap) "Turn off tilt steering" else "Recenter tilt",
+                role = Role.Button,
+                hapticFeedbackEnabled = false,
+                onClick = if (recenterOnTap) onCalibrate else onToggleTilt,
+                onLongClick = if (recenterOnTap) onToggleTilt else onCalibrate,
             )
             .semantics(mergeDescendants = true) {
                 contentDescription = "Tilt steering (${state.resolvedTiltTarget.shortLabel})"
@@ -309,7 +317,7 @@ private fun TiltButton(
             Canvas(Modifier.size(iconSize)) {
                 val radius = size.minDimension * .42f
                 val line = (size.minDimension * .11f).coerceAtLeast(1.5.dp.toPx())
-                rotate(if (active) value * STEERING_LIMIT_DEGREES else 0f) {
+                rotate(if (active) value * settings.tilt.fullAt else 0f) {
                     drawCircle(iconColor, radius, style = Stroke(line))
                     drawLine(iconColor, center, center + Offset(-.97f, -.24f) * radius, line, StrokeCap.Round)
                     drawLine(iconColor, center, center + Offset(.97f, -.24f) * radius, line, StrokeCap.Round)
@@ -350,7 +358,8 @@ private fun TiltButton(
 @Composable
 private fun Modifier.playInput(control: Control, value: GamepadInput, onInput: (GamepadInput, Boolean) -> Unit): Modifier {
     val update by rememberUpdatedState(onInput)
-    return pointerInput(control) {
+    val settings = LocalControlSettings.current
+    return pointerInput(control, settings) {
         awaitEachGesture {
             val down = awaitFirstDown()
             if (control.kind == InputKind.DPAD &&
@@ -365,11 +374,15 @@ private fun Modifier.playInput(control: Control, value: GamepadInput, onInput: (
                     InputKind.STICK -> {
                         val travelX = size.width.coerceAtLeast(1) * STICK_TRAVEL
                         val travelY = size.height.coerceAtLeast(1) * STICK_TRAVEL
-                        stickInput((point.x - size.width / 2f) / travelX, (size.height / 2f - point.y) / travelY)
+                        stickInput(
+                            (point.x - size.width / 2f) / travelX,
+                            (size.height / 2f - point.y) / travelY,
+                            settings.response(control),
+                        )
                     }
                     InputKind.DPAD -> dpadInput(x * 2f - 1f, 1f - y * 2f)
                     InputKind.STEERING -> GamepadInput(steeringAt(x))
-                    InputKind.TRIGGER -> GamepadInput(pedalAt(y))
+                    InputKind.TRIGGER -> GamepadInput(pedalAt(y, settings.response(control)))
                     else -> GamepadInput(1f)
                 }
             }

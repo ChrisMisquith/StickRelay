@@ -80,7 +80,8 @@ class ControllerTest {
         assertEquals(GamepadInput(-1f, 1f), dpadInput(-.5f, .5f))
         assertEquals(Neutral, dpadInput(.2f, .2f))
         assertEquals(1f, pedalAt(-.4f), 0f)
-        assertEquals(.5f, pedalAt(.5f), 0f)
+        assertEquals(.5f, pedalAt(.5f, Response(0, 100)), 0f)
+        assertEquals(.5625f, pedalAt(.5f), 0f)
         assertEquals(0f, pedalAt(1.4f), 0f)
     }
 

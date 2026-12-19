@@ -7,18 +7,19 @@ import dev.tiltcontroller.transport.PcEndpoint
 internal class ControllerPreferences(context: Context) {
     private val preferences = context.getSharedPreferences("controller", Context.MODE_PRIVATE)
 
-    fun loadLayout(): ControlLayout = preferences.getString("gamepad.layout", null)?.let(::decodeLayout) ?: XboxLayout
+    fun loadSettings(): ControlSettings = decodeSettings(preferences.getString("controls.v1", null))
 
-    fun saveLayout(layout: ControlLayout) {
-        preferences.edit().putString("gamepad.layout", encodeLayout(layout)).apply()
-    }
+    fun loadLayout(): ControlLayout = preferences.getString("gamepad.layout", null)?.let(::decodeLayout) ?: XboxLayout
 
     fun loadTiltTarget(): Control =
         if (preferences.getString("gamepad.tiltTarget", null) == Control.RS.name) Control.RS else Control.LS
 
-    fun saveTiltTarget(target: Control) {
-        val resolved = if (target == Control.RS) Control.RS else Control.LS
-        preferences.edit().putString("gamepad.tiltTarget", resolved.name).apply()
+    fun saveEditor(layout: ControlLayout, target: Control, settings: ControlSettings) {
+        preferences.edit()
+            .putString("gamepad.layout", encodeLayout(layout))
+            .putString("gamepad.tiltTarget", target.name)
+            .putString("controls.v1", encodeSettings(settings))
+            .apply()
     }
 
     fun loadPc(): PcEndpoint = PcEndpoint(
@@ -54,8 +55,10 @@ internal class ControllerPreferences(context: Context) {
                 }
                 else -> put(Control.TILT, position("TILT_WHEEL"))
             }
-            put(if (pedals == "ANALOG") Control.LT_ANALOG else Control.LT_BUTTON, position("REVERSE") ?: ControlPosition(.75f, .9f))
-            put(if (pedals == "ANALOG") Control.RT_ANALOG else Control.RT_BUTTON, position("FORWARD") ?: ControlPosition(1f, .9f))
+            val left = if (pedals == "ANALOG") Control.LT_ANALOG else Control.LT_BUTTON
+            val right = if (pedals == "ANALOG") Control.RT_ANALOG else Control.RT_BUTTON
+            put(left, position("REVERSE") ?: ControlPosition(.75f, .9f))
+            put(right, position("FORWARD") ?: ControlPosition(1f, .9f))
             put(Control.BRAKE, position("BRAKE") ?: ControlPosition(1f, 0f))
         }
     }
@@ -81,6 +84,9 @@ internal fun decodeLayout(value: String): ControlLayout = buildMap {
         val heightScale = parts.getOrNull(4)?.toFloatOrNull()
             ?.takeIf { it in MIN_CONTROL_SCALE..MAX_CONTROL_SCALE } ?: widthScale
         control.alternate?.let { remove(it) }
-        put(control, if (x != null && y != null && x in 0f..1f && y in 0f..1f) ControlPosition(x, y, widthScale, heightScale) else null)
+        val position = if (x != null && y != null && x in 0f..1f && y in 0f..1f) {
+            ControlPosition(x, y, widthScale, heightScale)
+        } else null
+        put(control, position)
     }
 }

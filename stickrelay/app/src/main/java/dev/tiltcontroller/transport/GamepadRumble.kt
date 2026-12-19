@@ -16,6 +16,16 @@ internal class GamepadRumble(private val context: Context) {
         }
     }
     private var intensity = 0
+    val hasVibrator get() = vibrator?.hasVibrator() == true
+    val adjustableStrength get() = vibrator?.hasAmplitudeControl() == true
+
+    fun pulse(durationMs: Int, strength: Int) {
+        // A one-shot would replace the repeating waveform. Give game rumble priority.
+        if (intensity > 0) return
+        val device = vibrator?.takeIf { it.hasVibrator() } ?: return
+        val amplitude = if (device.hasAmplitudeControl()) strength * 255 / 100 else VibrationEffect.DEFAULT_AMPLITUDE
+        device.vibrate(VibrationEffect.createOneShot(durationMs.toLong(), amplitude))
+    }
 
     fun update(next: Int) {
         if (intensity == next) return

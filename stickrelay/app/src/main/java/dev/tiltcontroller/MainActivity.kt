@@ -12,6 +12,8 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -37,7 +39,6 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     private val screenMatrix = FloatArray(9)
     private var lastDisplayRotation: Int? = null
     private var listening = false
-    private var pendingCalibration = false
     private var pcRumble = 0
 
     private val neutralState = ControllerState()
@@ -63,6 +64,11 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     private var savedTiltTarget by mutableStateOf(Control.LS)
     private var draft by mutableStateOf<ControlLayout?>(null)
     private var draftTiltTarget by mutableStateOf<Control?>(null)
+    private var settings by mutableStateOf(ControlSettings())
+    private var draftSettings by mutableStateOf(ControlSettings())
+    private var settingsControl by mutableStateOf<Control?>(null)
+    private val leftPulse = FullPressurePulse()
+    private val rightPulse = FullPressurePulse()
     private var showPcDialog by mutableStateOf(false)
     private var pcStatus by mutableStateOf(LinkStatus.OFFLINE)
     private var requestedPc by mutableStateOf<PcEndpoint?>(null)
@@ -86,102 +92,134 @@ class MainActivity : ComponentActivity(), SensorEventListener {
             }
         }
         enterFullscreen()
+        settings = preferences.loadSettings()
+        draftSettings = savedInstanceState?.getString("controls.draft")?.let(::decodeSettings) ?: settings
         savedLayout = preferences.loadLayout()
         savedTiltTarget = preferences.loadTiltTarget()
         savedPc = preferences.loadPc()
-        requestedPc = savedPc?.takeIf { savedInstanceState?.getBoolean("gamepad.pcRequested") == true }
+        // Only USB can resume after recreation without an in-memory Wi-Fi PIN.
+        requestedPc = savedPc?.takeIf { it.wired && savedInstanceState?.getBoolean("gamepad.pcRequested") == true }
         state = ControllerState(sensorAvailable = rotationSensor != null, tiltTarget = savedTiltTarget)
         draft = savedInstanceState?.getString("gamepad.draft")?.let(::decodeLayout)
         draftTiltTarget = savedInstanceState?.getString("gamepad.tiltTarget")?.let {
             if (it == Control.RS.name) Control.RS else Control.LS
         }
         setContent {
-            ControllerScreen(
-                state = state,
-                layout = draft ?: savedLayout,
-                tiltTarget = draftTiltTarget ?: savedTiltTarget,
-                editing = draft != null,
-                connectionStatus = pcStatus,
-                onConnection = {
-                    showPcDialog = true
-                    state = state.releaseAll()
-                    syncRumble()
-                },
-                onEdit = {
-                    pendingCalibration = false
-                    state = state.releaseAll()
-                    draft = savedLayout
-                    draftTiltTarget = savedTiltTarget
-                    publishInput()
-                    syncRumble()
-                },
-                onChangeLayout = { draft = it },
-                onChangeTiltTarget = { draftTiltTarget = it },
-                onDrivingLayout = {
-                    draft = preferences.drivingLayout()
-                    draftTiltTarget = Control.LS
-                },
-                onCancel = {
-                    draft = null
-                    draftTiltTarget = null
-                    publishInput()
-                    syncRumble()
-                },
-                onSave = ::saveLayout,
-                onToggleTilt = {
-                    if (state.sensorAvailable) {
-                        if (steering.calibrated || pendingCalibration) {
-                            pendingCalibration = false
-                            steering.clearCalibration()
-                            state = state.withInput(Control.TILT, Neutral).copy(calibrated = false)
-                        } else {
-                            steering.calibrate()
-                            pendingCalibration = !steering.calibrated
-                            state = state.withInput(Control.TILT, Neutral).copy(calibrated = steering.calibrated)
-                        }
-                    }
-                },
-                onCalibrate = {
-                    if (state.sensorAvailable) {
-                        steering.calibrate()
-                        pendingCalibration = !steering.calibrated
-                        state = state.withInput(Control.TILT, Neutral).copy(calibrated = steering.calibrated)
-                    }
-                },
-                onInput = { control, input, touching ->
-                    if ((!touching && input == Neutral) ||
-                        (draft == null && !showPcDialog && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
-                    ) {
-                        state = state.withInput(control, input, touching)
-                    }
-                },
-            )
-            val endpoint = savedPc
-            if (showPcDialog && endpoint != null) {
-                MaterialTheme(colorScheme = Cockpit) {
-                    PcConnectionDialog(
-                        initial = endpoint,
-                        status = pcStatus,
-                        canDisconnect = requestedPc != null,
-                        searching = discoveryRunning,
-                        discovered = discoveredPcs,
-                        searchedPort = searchedPort,
-                        onSearch = ::findPcs,
-                        onConnect = ::connectPc,
-                        onDisconnect = {
-                            requestedPc = null
-                            transport.stop()
-                        },
-                        onDismiss = {
-                            showPcDialog = false
-                            publishInput()
-                            syncRumble()
-                        },
-                    )
-                }
+            CompositionLocalProvider(LocalControlSettings provides if (draft == null) settings else draftSettings) {
+                GamepadScreen()
             }
         }
     }
+
+    @Composable
+    private fun GamepadScreen() {
+        ControllerScreen(
+            state = state,
+            layout = draft ?: savedLayout,
+            tiltTarget = draftTiltTarget ?: savedTiltTarget,
+            editing = draft != null,
+            connectionStatus = pcStatus,
+            onConnection = {
+                showPcDialog = true
+                state = state.releaseAll()
+                syncRumble()
+            },
+            onSettings = { settingsControl = it ?: Control.RT_ANALOG },
+            onEdit = {
+                draftSettings = settings
+                draft = savedLayout
+                state = state.releaseAll()
+                draftTiltTarget = savedTiltTarget
+                syncRumble()
+            },
+            onChangeLayout = { draft = it },
+            onChangeTiltTarget = { draftTiltTarget = it },
+            onDrivingLayout = {
+                draft = preferences.drivingLayout()
+                draftTiltTarget = Control.LS
+            },
+            onCancel = {
+                draft = null
+                draftTiltTarget = null
+                publishInput()
+                syncRumble()
+            },
+            onSave = ::saveLayout,
+            onToggleTilt = ::toggleTilt,
+            onCalibrate = ::recenterTilt,
+            onInput = ::receiveInput,
+        )
+        if (draft != null && settingsControl != null) {
+            MaterialTheme(colorScheme = Cockpit) {
+                ControlSettingsDialog(
+                    selected = settingsControl,
+                    initial = draftSettings,
+                    hasVibrator = rumble.hasVibrator,
+                    adjustableStrength = rumble.adjustableStrength,
+                    onApply = {
+                        draftSettings = it
+                        settingsControl = null
+                    },
+                    onDismiss = { settingsControl = null },
+                )
+            }
+        }
+        val endpoint = savedPc
+        if (showPcDialog && endpoint != null) {
+            MaterialTheme(colorScheme = Cockpit) {
+                PcConnectionDialog(
+                    initial = endpoint,
+                    status = pcStatus,
+                    canDisconnect = requestedPc != null,
+                    searching = discoveryRunning,
+                    discovered = discoveredPcs,
+                    searchedPort = searchedPort,
+                    onSearch = ::findPcs,
+                    onConnect = ::connectPc,
+                    onDisconnect = {
+                        requestedPc = null
+                        transport.stop()
+                    },
+                    onDismiss = {
+                        showPcDialog = false
+                        publishInput()
+                        syncRumble()
+                    },
+                )
+            }
+        }
+    }
+
+    private fun toggleTilt() {
+        if (!state.sensorReady) return
+        if (!steering.calibrated) {
+            recenterTilt()
+            return
+        }
+        steering.clearCalibration()
+        state = state.withInput(Control.TILT, Neutral).copy(calibrated = false)
+    }
+
+    private fun recenterTilt() {
+        if (!state.sensorReady) return
+        steering.calibrate()
+        state = state.withInput(Control.TILT, Neutral).copy(calibrated = steering.calibrated)
+        if (settings.tiltPulse && steering.calibrated) pulse()
+    }
+
+    private fun receiveInput(control: Control, input: GamepadInput, touching: Boolean) {
+        val released = !touching && input == Neutral
+        if (!released && (!playing || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))) return
+        state = state.withInput(control, input, touching)
+        val feedback = when (control) {
+            Control.LT_ANALOG -> leftPulse.update(input.x) && settings.ltPulse
+            Control.RT_ANALOG -> rightPulse.update(input.x) && settings.rtPulse
+            else -> false
+        }
+        if (touching && feedback) pulse()
+    }
+
+    private fun pulse() = rumble.pulse(settings.pulseMs, settings.pulseStrength)
 
     override fun onResume() {
         super.onResume()
@@ -204,6 +242,8 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     override fun onPause() {
         stopSensor()
         state = state.releaseAll()
+        leftPulse.update(0f)
+        rightPulse.update(0f)
         transport.stop()
         super.onPause()
     }
@@ -214,18 +254,23 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
-        draft?.let { outState.putString("gamepad.draft", encodeLayout(it)) }
+        draft?.let {
+            outState.putString("gamepad.draft", encodeLayout(it))
+            outState.putString("controls.draft", encodeSettings(draftSettings))
+        }
         draftTiltTarget?.let { outState.putString("gamepad.tiltTarget", it.name) }
         outState.putBoolean("gamepad.pcRequested", requestedPc != null)
         super.onSaveInstanceState(outState)
     }
 
+    private val playing get() = draft == null && !showPcDialog
+
     private fun publishInput() {
-        transport.submit(if (draft == null && !showPcDialog) state else neutralState)
+        transport.submit(if (playing) state else neutralState)
     }
 
     private fun syncRumble() {
-        rumble.update(if (draft == null && !showPcDialog) pcRumble else 0)
+        rumble.update(if (playing && settings.gameRumble) pcRumble else 0)
     }
 
     private fun connectPc(endpoint: PcEndpoint) {
@@ -254,8 +299,8 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     private fun saveLayout() {
         savedLayout = draft ?: return
         savedTiltTarget = draftTiltTarget ?: savedTiltTarget
-        preferences.saveLayout(savedLayout)
-        preferences.saveTiltTarget(savedTiltTarget)
+        settings = draftSettings
+        preferences.saveEditor(savedLayout, savedTiltTarget, settings)
         draft = null
         draftTiltTarget = null
         state = state.copy(tiltTarget = savedTiltTarget)
@@ -274,7 +319,6 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     }
 
     private fun stopSensor() {
-        pendingCalibration = false
         if (listening) sensorManager.unregisterListener(this)
         listening = false
         lastDisplayRotation = null
@@ -286,7 +330,6 @@ class MainActivity : ComponentActivity(), SensorEventListener {
         if (!listening) return
         val rotation = window.decorView.display?.rotation ?: return
         if (rotation != lastDisplayRotation) {
-            pendingCalibration = false
             steering.reset()
             lastDisplayRotation = rotation
         }
@@ -299,12 +342,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
             else -> SensorManager.AXIS_X to SensorManager.AXIS_Y
         }
         if (!SensorManager.remapCoordinateSystem(deviceMatrix, screenX, screenY, screenMatrix)) return
-        var value = steering.update(screenMatrix)
-        if (pendingCalibration && !steering.calibrated) {
-            steering.calibrate()
-            pendingCalibration = false
-            value = steering.update(screenMatrix)
-        }
+        val value = steering.update(screenMatrix, settings.tilt)
         state = state.withInput(Control.TILT, if (draft == null) GamepadInput(value) else Neutral)
             .copy(sensorReady = true, calibrated = steering.calibrated)
     }

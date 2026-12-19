@@ -99,9 +99,11 @@ pub fn run(
     socket: &UdpSocket,
     gamepad: &mut impl Gamepad,
     stop: &AtomicBool,
+    pin: Option<u32>,
     mut on_status: impl FnMut(ReceiverStatus),
 ) -> io::Result<()> {
     socket.set_nonblocking(true)?;
+    let mut pairing = pin.map(crate::pairing::Pairing::new);
     let mut buffer = [0; 512];
     let mut session = Session::default();
     let mut rumble = Rumble::default();
@@ -123,19 +125,36 @@ pub fn run(
 
         let datagram = receive(socket, &mut buffer)?;
         if let Some((len, peer)) = datagram {
-            match Packet::decode(&buffer[..len]) {
-                Some(Packet::State(state)) if session.accept(peer, state.seq, now) => {
-                    accepted += 1;
-                    pending = if gamepad.update(state)? {
-                        None
-                    } else {
-                        Some((state, now + REPORT_RETRY))
-                    };
+            let bytes = &buffer[..len];
+            if len == 10 && bytes[..2] == [7, 1] {
+                buffer[0] = 3;
+                let _ = socket.send_to(&buffer[..10], peer);
+            } else if let Some(gate) = pairing.as_mut()
+                && len == 14
+                && bytes[..2] == [5, 1]
+            {
+                let busy = session.last_state_at.is_some() && session.peer() != Some(peer);
+                if let Some(reply) = gate.request(peer, bytes, now, busy) {
+                    let _ = socket.send_to(&reply, peer);
                 }
-                Some(Packet::Ping(timestamp)) => {
-                    let _ = socket.send_to(&encode_pong(timestamp), peer);
+            } else if pairing.as_ref().is_none_or(|p| p.allows(peer, now)) {
+                match Packet::decode(bytes) {
+                    Some(Packet::State(state)) if session.accept(peer, state.seq, now) => {
+                        accepted += 1;
+                        pending = if gamepad.update(state)? {
+                            None
+                        } else {
+                            Some((state, now + REPORT_RETRY))
+                        };
+                    }
+                    Some(Packet::Ping(timestamp)) => {
+                        if let Some(gate) = pairing.as_mut() {
+                            gate.refresh(peer, now);
+                        }
+                        let _ = socket.send_to(&encode_pong(timestamp), peer);
+                    }
+                    _ => {}
                 }
-                _ => {}
             }
         }
         if let Some((state, retry_at)) = pending
@@ -298,6 +317,7 @@ mod tests {
                         retry_neutral: true,
                     },
                     &stop,
+                    None,
                     |_| {},
                 )
             });

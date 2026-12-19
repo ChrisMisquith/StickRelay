@@ -18,6 +18,7 @@ internal fun discoverPcs(port: Int): List<String> {
         val nonce = SecureRandom().nextLong().toULong()
         val ping = ByteArray(GamepadWire.TIMESTAMP_SIZE)
         GamepadWire.writePing(nonce, ping)
+        ping[0] = 7 // Discovery never authorizes input.
         val targets = mutableSetOf(InetAddress.getByName("255.255.255.255"))
         NetworkInterface.getNetworkInterfaces()?.iterator()?.forEach { network ->
             network.interfaceAddresses.mapNotNullTo(targets) { it.broadcast }

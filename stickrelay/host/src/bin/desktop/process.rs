@@ -8,7 +8,10 @@ use std::time::{Duration, Instant};
 use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
 
 pub enum Update {
-    Ready,
+    Ready {
+        pin: String,
+        usb: bool,
+    },
     Status {
         watchdog: String,
         peer: String,
@@ -100,8 +103,12 @@ impl ReceiverProcess {
 }
 
 fn parse(line: &str) -> Option<Update> {
-    if line == "READY" {
-        return Some(Update::Ready);
+    if let Some(info) = line.strip_prefix("READY\t") {
+        let (pin, usb) = info.split_once('\t')?;
+        return Some(Update::Ready {
+            pin: pin.to_owned(),
+            usb: usb == "true",
+        });
     }
     if let Some(error) = line.strip_prefix("ERROR\t") {
         return Some(Update::Error(error.to_owned()));

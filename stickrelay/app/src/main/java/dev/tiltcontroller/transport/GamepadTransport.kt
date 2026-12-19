@@ -14,6 +14,8 @@ internal enum class LinkStatus(val label: String) {
     CONNECTED("PC ready"),
     WAITING("PC offline"),
     FAILED("PC offline"),
+    WRONG_PIN("Check PIN"),
+    BUSY("PC busy"),
 }
 
 internal class GamepadTransport(
@@ -76,7 +78,22 @@ internal class GamepadTransport(
         if (session.stopped) return
         session.thread = Thread.currentThread()
         try {
-            openPacketLink(session.endpoint).use { stream(session, it) }
+            while (!session.stopped) {
+                try {
+                    openPacketLink(session.endpoint).use { stream(session, it) }
+                    break
+                } catch (error: IOException) {
+                    if (!session.endpoint.wired) throw error
+                    session.connected = false
+                    session.edges.clear()
+                    report(session) {
+                        onRumble(0)
+                        onStatus(LinkStatus.WAITING)
+                    }
+                    // The desktop may still be waiting for USB authorization or a cable.
+                    LockSupport.parkNanos(1_000_000_000L)
+                }
+            }
         } catch (_: IOException) {
             report(session) {
                 onRumble(0)
@@ -93,6 +110,9 @@ internal class GamepadTransport(
     private fun stream(session: Session, link: PacketLink) {
         val statePacket = ByteBuffer.allocate(GamepadWire.STATE_SIZE)
         val pingPacket = ByteBuffer.allocate(GamepadWire.TIMESTAMP_SIZE)
+        val pairPacket = session.endpoint.pin?.takeUnless { session.endpoint.wired }?.let {
+            ByteBuffer.allocate(14).order(java.nio.ByteOrder.LITTLE_ENDIAN).apply { putInt(10, it) }
+        }
         val incoming = ByteBuffer.allocate(512)
         val neutral = ControllerState()
         var sequence = 0
@@ -125,7 +145,13 @@ internal class GamepadTransport(
                     sentPing = (now / 1_000).toULong()
                     pingPacket.clear()
                     GamepadWire.writePing(sentPing, pingPacket.array())
-                    link.send(pingPacket)
+                    if (!session.connected && pairPacket != null) {
+                        pairPacket.clear()
+                        pairPacket.put(5).put(1).putLong(sentPing.toLong()).position(0)
+                        link.send(pairPacket)
+                    } else {
+                        link.send(pingPacket)
+                    }
                     nextPing = now + PING_INTERVAL
                 }
                 for (index in 0 until 8) {
@@ -133,6 +159,19 @@ internal class GamepadTransport(
                     val length = link.receive(incoming)
                     if (length == 0) break
                     val bytes = incoming.array()
+                    if (!session.connected && pairPacket != null && length == 10 &&
+                        (bytes[0] == 6.toByte() || bytes[0] == 8.toByte())
+                    ) {
+                        val reason = if (bytes[0] == 6.toByte()) LinkStatus.WRONG_PIN else LinkStatus.BUSY
+                        bytes[0] = 3
+                        if (GamepadWire.matchesPong(bytes, length, sentPing)) {
+                            // Switching transports releases the old sender after the 200 ms watchdog.
+                            if (reason == LinkStatus.BUSY && now - openedAt < 750_000_000L) continue
+                            showStatus(reason)
+                            return
+                        }
+                        continue
+                    }
                     when {
                         GamepadWire.matchesPong(bytes, length, sentPing) -> {
                             lastPong = now

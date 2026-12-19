@@ -133,6 +133,7 @@ internal fun EditorDock(
     onToggleMenu: () -> Unit,
     onMoveDock: () -> Unit,
     onConnection: (() -> Unit)?,
+    onSettings: () -> Unit,
     onCancel: () -> Unit,
     onSave: () -> Unit,
     modifier: Modifier,
@@ -182,6 +183,7 @@ internal fun EditorDock(
                     DockAction("Remove", scale, onRemove)
                 }
                 DockAction(if (showMenu) "Close menu" else "Add controls", scale, onToggleMenu)
+                DockAction("Control settings", scale, onSettings)
                 DockAction(if (dockAtTop) "Dock bottom" else "Dock top", scale, onMoveDock)
                 if (onConnection != null) {
                     DockAction("PC connection", scale, onConnection)

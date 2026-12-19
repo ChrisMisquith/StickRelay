@@ -3,16 +3,13 @@ package dev.tiltcontroller
 import kotlin.math.abs
 import kotlin.math.atan2
 
-internal const val STEERING_LIMIT_DEGREES = 35f
-private const val STEERING_DEAD_ZONE_DEGREES = 2f
-
 internal class TiltSteering {
     private var current: FloatArray? = null
     private var center: FloatArray? = null
 
     val calibrated: Boolean get() = center != null
 
-    fun update(rotation: FloatArray): Float {
+    fun update(rotation: FloatArray, response: Response = TiltResponse): Float {
         val latest = current ?: FloatArray(9).also { current = it }
         rotation.copyInto(latest)
         val reference = center ?: return 0f
@@ -24,7 +21,8 @@ internal class TiltSteering {
         val yx = dotColumns(reference, 1, latest, 0)
         val yy = dotColumns(reference, 1, latest, 1)
         val clockwiseDegrees = -Math.toDegrees(atan2(yx - xy, xx + yy).toDouble()).toFloat()
-        return normalizeSteering(clockwiseDegrees)
+        val magnitude = response.apply(abs(clockwiseDegrees))
+        return if (clockwiseDegrees < 0f && magnitude > 0f) -magnitude else magnitude
     }
 
     fun calibrate() {
@@ -43,10 +41,3 @@ internal class TiltSteering {
     private fun dotColumns(first: FloatArray, a: Int, second: FloatArray, b: Int): Float =
         first[a] * second[b] + first[a + 3] * second[b + 3] + first[a + 6] * second[b + 6]
 }
-
-private fun normalizeSteering(degrees: Float): Float {
-    val magnitude = ((abs(degrees) - STEERING_DEAD_ZONE_DEGREES) /
-        (STEERING_LIMIT_DEGREES - STEERING_DEAD_ZONE_DEGREES)).coerceIn(0f, 1f)
-    return if (magnitude == 0f || degrees >= 0f) magnitude else -magnitude
-}
-

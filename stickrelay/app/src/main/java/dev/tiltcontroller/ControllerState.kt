@@ -45,10 +45,10 @@ internal data class GamepadInput(val x: Float = 0f, val y: Float = 0f)
 
 internal val Neutral = GamepadInput()
 
-internal fun stickInput(x: Float, y: Float): GamepadInput {
+internal fun stickInput(x: Float, y: Float, response: Response = StickResponse): GamepadInput {
     val length = sqrt(x * x + y * y)
-    if (length <= 0.08f) return Neutral
-    val magnitude = ((length - 0.08f) / 0.92f).coerceAtMost(1f)
+    val magnitude = response.apply(length * 100f)
+    if (magnitude == 0f) return Neutral
     return GamepadInput(x / length * magnitude, y / length * magnitude)
 }
 
@@ -116,4 +116,5 @@ internal data class ControllerState(
 }
 
 internal fun steeringAt(position: Float) = position.coerceIn(0f, 1f) * 2f - 1f
-internal fun pedalAt(position: Float) = 1f - position.coerceIn(0f, 1f)
+internal fun pedalAt(position: Float, response: Response = TriggerResponse) =
+    response.apply(100f - position * 100f)
