@@ -11,8 +11,8 @@ android {
         applicationId = "dev.tiltcontroller"
         minSdk = 26
         targetSdk = 36
-        versionCode = 12
-        versionName = "0.7.0"
+        versionCode = 13
+        versionName = "0.7.1"
     }
 
     buildFeatures {
@@ -22,6 +22,13 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+// The previous public test APKs use the debug key. Keep their installs and data intact.
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        variant.applicationId.set("dev.stickrelay.gamepad")
     }
 }
 

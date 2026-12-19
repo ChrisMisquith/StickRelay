@@ -7,3 +7,8 @@
 *.iml
 /AGENTS.md
 /PROGRESS.md
+*.jks
+*.p12
+*.keystore
+*.pfx
+*.dpapi

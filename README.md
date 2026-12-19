@@ -10,10 +10,10 @@
     <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-167C65" alt="MIT License" /></a>
   </p>
   <p>
-    <a href="https://github.com/ChrisMisquith/StickRelay/releases/download/stickrelay-v0.7.0/StickRelay-0.7.0-debug.apk"><img src="https://img.shields.io/badge/Download-Android_APK-167C65?style=for-the-badge&logo=android&logoColor=white" alt="Download Android APK" /></a>
-    <a href="https://github.com/ChrisMisquith/StickRelay/releases/download/stickrelay-v0.7.0/StickRelay-0.7.0-windows-x64.zip"><img src="https://img.shields.io/badge/Download-Windows_x64_ZIP-315BB3?style=for-the-badge" alt="Download Windows x64 ZIP" /></a>
+    <a href="https://github.com/ChrisMisquith/StickRelay/releases/download/stickrelay-v0.7.1/StickRelay-0.7.1.apk"><img src="https://img.shields.io/badge/Download-Android_APK-167C65?style=for-the-badge&logo=android&logoColor=white" alt="Download Android APK" /></a>
+    <a href="https://github.com/ChrisMisquith/StickRelay/releases/download/stickrelay-v0.7.1/StickRelay-0.7.1-windows-x64-setup.exe"><img src="https://img.shields.io/badge/Download-Windows_x64_Setup-315BB3?style=for-the-badge" alt="Download Windows x64 installer" /></a>
   </p>
-  <p><a href="https://github.com/ChrisMisquith/StickRelay/releases/tag/stickrelay-v0.7.0">0.7.0 prerelease &amp; checksums</a> · <a href="#quick-start">Quick start</a> · <a href="#build-from-source">Build from source</a></p>
+  <p><a href="https://github.com/ChrisMisquith/StickRelay/releases/tag/stickrelay-v0.7.1">0.7.1 release &amp; checksums</a> · <a href="#quick-start">Quick start</a> · <a href="#build-from-source">Build from source</a></p>
 </div>
 
 ## Demo & screenshots
@@ -91,8 +91,8 @@ Android targets **200 snapshots per second** during streaming. That is a 5 ms se
 
 ## Quick start
 
-1. **Windows** — Install [ViGEmBus 1.22.0](https://github.com/nefarius/ViGEmBus/releases/tag/v1.22.0). Extract the [Windows x64 ZIP](https://github.com/ChrisMisquith/StickRelay/releases/download/stickrelay-v0.7.0/StickRelay-0.7.0-windows-x64.zip). Keep `stickrelay.exe` and `tilt-controller-host.exe` together. Open **stickrelay.exe → Start receiver**.
-2. **Android** — Install the [debug APK](https://github.com/ChrisMisquith/StickRelay/releases/download/stickrelay-v0.7.0/StickRelay-0.7.0-debug.apk) on Android 8.0 or newer. Open **PC** in the gamepad toolbar.
+1. **Windows 10/11 x64** — Run [StickRelay Setup](https://github.com/ChrisMisquith/StickRelay/releases/download/stickrelay-v0.7.1/StickRelay-0.7.1-windows-x64-setup.exe). It installs both programs for your Windows account and creates a Start menu shortcut. If the virtual controller driver is missing, leave **ViGEmBus** selected. Setup verifies the download and opens the driver's own wizard, which needs administrator approval. Open **StickRelay → Start receiver**.
+2. **Android 8.0+** — Install the [release-signed APK](https://github.com/ChrisMisquith/StickRelay/releases/download/stickrelay-v0.7.1/StickRelay-0.7.1.apk) and open **PC** in the gamepad toolbar. This installs separately from the older debug builds. If you have both, the release app is the one with version **0.7.1** in Android's App info.
 3. **Connect** — Choose one route below, then tap **Connect → Play**. One Android device controls the gamepad at a time.
 4. **Verify** — On Windows, select **Game Controllers → Xbox 360 Controller → Properties → Test**. Move a stick and press A. **Stop receiver** removes the virtual controller.
 
@@ -102,7 +102,17 @@ Android targets **200 snapshots per second** during streaming. That is a 5 ms se
 | **USB** | Connect a data cable and click **Set up USB**. If prompted, extract [Android Platform Tools](https://developer.android.com/tools/releases/platform-tools) beside the app so it can find `platform-tools/adb.exe`. | Enable **Developer options → USB debugging**, authorize your own PC and select **USB** once Windows reports it ready. |
 
 > [!IMPORTANT]
-> The prerelease includes a debug-signed APK and unsigned Windows executables. The Wi-Fi PIN helps prevent accidental connections. The PIN and input packets travel unencrypted, so use a trusted LAN. Only authorize USB debugging on a trusted PC.
+> The Windows installer and app are unsigned. Windows may warn about an unknown publisher. Compare your download with the [release checksums](https://github.com/ChrisMisquith/StickRelay/releases/tag/stickrelay-v0.7.1) before running it. The Wi-Fi PIN helps prevent accidental connections. The PIN and input packets travel unencrypted, so use a trusted LAN. Only authorize USB debugging on a trusted PC.
+
+<details>
+<summary><strong>Upgrades, portable Windows ZIP and uninstall</strong></summary>
+
+- **Android** — The release ID is `dev.stickrelay.gamepad`. The older debug ID is `dev.tiltcontroller`. Layouts and presets are separate. Recreate any settings you want to keep before uninstalling the debug app. Future releases use the same release ID and signing key.
+- **Portable Windows** — Download the [ZIP](https://github.com/ChrisMisquith/StickRelay/releases/download/stickrelay-v0.7.1/StickRelay-0.7.1-windows-x64.zip), extract both executables together and open `stickrelay.exe`. You can keep an existing 0.7.0 receiver. Close it before launching a second copy.
+- **Driver** — Setup checks for the ViGEmBus service and driver file. [ViGEmBus 1.22.0](https://github.com/nefarius/ViGEmBus/releases/tag/v1.22.0) is a separate, archived dependency. If installation was skipped or interrupted, rerun setup or install the driver manually. The optional Wi-Fi firewall rule depends on the receiver path. Use **Check Wi-Fi** again if you moved from the ZIP.
+- **Uninstall** — Close StickRelay and remove it from Windows **Settings → Apps**. The shared driver stays installed for other applications.
+
+</details>
 
 ## Build from source
 
@@ -127,6 +137,8 @@ cargo build --release --locked --bins
 .\target\release\stickrelay.exe
 Pop-Location
 ```
+
+For release builds, see [signing and packaging](./stickrelay/tools/RELEASING.md).
 
 <details>
 <summary><strong>Control settings and layout presets</strong></summary>
