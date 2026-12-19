@@ -27,6 +27,16 @@ internal class ControllerPreferences(context: Context) {
             .apply()
     }
 
+    fun loadPresets(): List<GamePreset> =
+        preferences.getStringSet("gamepad.presets.v1", emptySet()).orEmpty()
+            .mapNotNull(::decodePreset)
+            .sortedBy { it.name.lowercase() }
+
+    fun savePresets(presets: List<GamePreset>) {
+        val records = presets.mapTo(mutableSetOf()) { it.encode() }
+        preferences.edit().putStringSet("gamepad.presets.v1", records).apply()
+    }
+
     fun loadPc(): PcEndpoint = PcEndpoint(
         preferences.getString("pc.address", "").orEmpty(),
         preferences.getInt("pc.port", DEFAULT_PC_PORT),

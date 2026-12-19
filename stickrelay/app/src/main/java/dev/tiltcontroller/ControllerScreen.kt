@@ -53,6 +53,7 @@ internal fun ControllerScreen(
     editing: Boolean,
     connectionStatus: LinkStatus,
     onConnection: () -> Unit,
+    onPresets: () -> Unit,
     onSettings: (Control?) -> Unit,
     onEdit: () -> Unit,
     onChangeLayout: (ControlLayout) -> Unit,
@@ -208,6 +209,11 @@ internal fun ControllerScreen(
                         scale = ui,
                         onToggleTiltTarget = { onChangeTiltTarget(if (tiltTarget == Control.RS) Control.LS else Control.RS) },
                         onConnection = onConnection.takeUnless { toolbar.includesPc },
+                        onPresets = {
+                            clearSelection()
+                            showMenu = false
+                            onPresets()
+                        },
                         onSettings = { onSettings(chosenControl) },
                         onCancel = onCancel,
                         onSave = onSave,

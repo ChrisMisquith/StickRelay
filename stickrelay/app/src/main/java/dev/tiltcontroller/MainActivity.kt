@@ -63,6 +63,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     private var saved by mutableStateOf(ControllerProfile())
     private var draft by mutableStateOf<ControllerProfile?>(null)
     private val settings get() = saved.settings
+    private var showPresets by mutableStateOf(false)
     private var settingsControl by mutableStateOf<Control?>(null)
     private val leftPulse = FullPressurePulse()
     private val rightPulse = FullPressurePulse()
@@ -125,6 +126,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
                 state = state.releaseAll()
                 syncRumble()
             },
+            onPresets = { showPresets = true },
             onSettings = { settingsControl = it ?: Control.RT_ANALOG },
             onEdit = {
                 draft = saved
@@ -146,6 +148,17 @@ class MainActivity : ComponentActivity(), SensorEventListener {
             onCalibrate = ::recenterTilt,
             onInput = ::receiveInput,
         )
+        if (draft != null && showPresets) {
+            PresetDialog(
+                profile = profile,
+                preferences = preferences,
+                onLoad = {
+                    draft = it
+                    showPresets = false
+                },
+                onDismiss = { showPresets = false },
+            )
+        }
         if (draft != null && settingsControl != null) {
             ControlSettingsDialog(
                 selected = settingsControl,

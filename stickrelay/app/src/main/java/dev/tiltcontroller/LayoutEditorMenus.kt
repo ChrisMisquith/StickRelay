@@ -97,6 +97,7 @@ internal fun EditorDock(
     scale: EditorScale,
     onToggleTiltTarget: () -> Unit,
     onConnection: (() -> Unit)?,
+    onPresets: () -> Unit,
     onSettings: () -> Unit,
     onCancel: () -> Unit,
     onSave: () -> Unit,
@@ -149,6 +150,7 @@ internal fun EditorDock(
                     DockAction("Remove", scale) { editor.remove(selected) }
                 }
                 DockAction(if (editor.showMenu) "Close menu" else "Add controls", scale) { editor.showMenu = !editor.showMenu }
+                DockAction("Presets", scale, onPresets)
                 DockAction("Control settings", scale, onSettings)
                 DockAction(if (editor.dockAtTop) "Dock bottom" else "Dock top", scale) { editor.dockAtTop = !editor.dockAtTop }
                 if (onConnection != null) {

@@ -10,10 +10,10 @@
     <img src="https://img.shields.io/badge/License-unspecified-64748B" alt="License unspecified" />
   </p>
   <p>
-    <a href="https://github.com/ChrisMisquith/projects/releases/download/stickrelay-v0.6.0/StickRelay-0.6.0-debug.apk"><img src="https://img.shields.io/badge/Download-Android_APK-167C65?style=for-the-badge&logo=android&logoColor=white" alt="Download Android APK" /></a>
-    <a href="https://github.com/ChrisMisquith/projects/releases/download/stickrelay-v0.6.0/StickRelay-0.6.0-windows-x64.zip"><img src="https://img.shields.io/badge/Download-Windows_x64_ZIP-315BB3?style=for-the-badge" alt="Download Windows x64 ZIP" /></a>
+    <a href="https://github.com/ChrisMisquith/projects/releases/download/stickrelay-v0.7.0/StickRelay-0.7.0-debug.apk"><img src="https://img.shields.io/badge/Download-Android_APK-167C65?style=for-the-badge&logo=android&logoColor=white" alt="Download Android APK" /></a>
+    <a href="https://github.com/ChrisMisquith/projects/releases/download/stickrelay-v0.7.0/StickRelay-0.7.0-windows-x64.zip"><img src="https://img.shields.io/badge/Download-Windows_x64_ZIP-315BB3?style=for-the-badge" alt="Download Windows x64 ZIP" /></a>
   </p>
-  <p><a href="https://github.com/ChrisMisquith/projects/releases/tag/stickrelay-v0.6.0">0.6.0 prerelease &amp; checksums</a> · <a href="#quick-start">Quick start</a> · <a href="#build-from-source">Build from source</a></p>
+  <p><a href="https://github.com/ChrisMisquith/projects/releases/tag/stickrelay-v0.7.0">0.7.0 prerelease &amp; checksums</a> · <a href="#quick-start">Quick start</a> · <a href="#build-from-source">Build from source</a></p>
 </div>
 
 ## Demo & screenshots
@@ -29,11 +29,44 @@
   </tr>
 </table>
 
+### Game presets
+
+<p align="center">
+  <a href="./assets/game-presets.png"><img src="./assets/game-presets.png" width="620" alt="Game presets showing a five-control BeamNG.drive layout and an 18-control Brawlhalla layout" /></a>
+</p>
+
+Keep a driving layout for **BeamNG.drive** and a separate gamepad for **Brawlhalla**. These are example names you can create on your device. Switching is manual.
+
+1. Arrange your controls and tune them in **Edit layout**. Choose **Presets → Save as new**, enter a name and tap **Save preset**.
+2. Choose **Presets → Load** to preview another setup in the editor. **Done** makes it active. **Cancel** restores the previous active layout.
+3. Use **Manage** to rename, update from the editor or delete a preset. These changes save immediately on this device, independently of **Done**.
+
+Each snapshot includes the controls, positions, sizes, tilt target, response settings and vibration preferences. PC connection details stay separate.
+
+<details>
+<summary><strong>Feature gallery · resizing, triggers, tilt and vibration</strong></summary>
+
+<table>
+  <tr>
+    <td width="50%" align="center"><a href="./assets/resize-handles.png"><img src="./assets/resize-handles.png" width="400" alt="Selected RT with eight resize handles on a Galaxy Tab S9" /></a><br /><strong>Drag a corner or edge</strong></td>
+    <td width="50%" align="center"><a href="./assets/resize.png"><img src="./assets/resize.png" width="400" alt="Independent width and height sliders set to 160 and 153 percent with the ratio locked" /></a><br /><strong>Fine-tune size or lock the ratio</strong></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="./assets/triggers.png"><img src="./assets/triggers.png" width="400" alt="RT deadzone, full-output threshold and highlight switch" /></a><br /><strong>Choose when RT reaches 100%</strong></td>
+    <td align="center"><a href="./assets/tilt.png"><img src="./assets/tilt.png" width="400" alt="Tilt deadzone and steering angle with tap to recenter enabled" /></a><br /><strong>Set the steering angle</strong></td>
+  </tr>
+  <tr>
+    <td align="center" colspan="2"><a href="./assets/vibration.png"><img src="./assets/vibration.png" width="400" alt="Separate switches for LT, RT, tilt and game rumble with a pulse length slider" /></a><br /><strong>Choose which actions vibrate</strong></td>
+  </tr>
+</table>
+
+</details>
+
 ## Key features
 
 - **Tune each input.** Set independent deadzones and full-output thresholds for both sticks and triggers. By default, the top 15% of trigger travel gives full pressure.
 - **Steer by tilt.** Calibrate at a comfortable angle and route steering to either stick. Touch that stick to take manual control until you release it.
-- **Build your layout.** Drag controls from the palette, switch between analog and digital triggers, and resize controls from 40% to 260% where space allows.
+- **Save a layout per game.** Drag controls from the palette, switch between analog and digital triggers, and resize controls from 40% to 260% where space allows.
 - **Recover from a dropped connection.** The receiver rejects stale snapshots and releases every input after 200 ms without fresh state.
 - **Feel game feedback.** Forward Xbox rumble to the Android vibrator, with separate switches for game rumble, full LT, full RT and tilt calibration.
 
@@ -58,8 +91,8 @@ Android targets **200 snapshots per second** during streaming. That is a 5 ms se
 
 ## Quick start
 
-1. **Windows** — Install [ViGEmBus 1.22.0](https://github.com/nefarius/ViGEmBus/releases/tag/v1.22.0). Extract the [Windows x64 ZIP](https://github.com/ChrisMisquith/projects/releases/download/stickrelay-v0.6.0/StickRelay-0.6.0-windows-x64.zip). Keep `stickrelay.exe` and `tilt-controller-host.exe` together. Open **stickrelay.exe → Start receiver**.
-2. **Android** — Install the [debug APK](https://github.com/ChrisMisquith/projects/releases/download/stickrelay-v0.6.0/StickRelay-0.6.0-debug.apk) on Android 8.0 or newer. Open **PC** in the gamepad toolbar.
+1. **Windows** — Install [ViGEmBus 1.22.0](https://github.com/nefarius/ViGEmBus/releases/tag/v1.22.0). Extract the [Windows x64 ZIP](https://github.com/ChrisMisquith/projects/releases/download/stickrelay-v0.7.0/StickRelay-0.7.0-windows-x64.zip). Keep `stickrelay.exe` and `tilt-controller-host.exe` together. Open **stickrelay.exe → Start receiver**.
+2. **Android** — Install the [debug APK](https://github.com/ChrisMisquith/projects/releases/download/stickrelay-v0.7.0/StickRelay-0.7.0-debug.apk) on Android 8.0 or newer. Open **PC** in the gamepad toolbar.
 3. **Connect** — Choose one route below, then tap **Connect → Play**. One Android device controls the gamepad at a time.
 4. **Verify** — On Windows, select **Game Controllers → Xbox 360 Controller → Properties → Test**. Move a stick and press A. **Stop receiver** removes the virtual controller.
 
