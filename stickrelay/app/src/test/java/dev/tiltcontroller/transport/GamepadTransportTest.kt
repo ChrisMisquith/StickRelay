@@ -66,57 +66,6 @@ class GamepadTransportTest {
     }
 
     @Test
-    fun `pairing sends a PIN once and stops on rejection`() {
-        DatagramSocket(0, loopback).use { server ->
-            server.soTimeout = 2000
-            val statuses = LinkedBlockingQueue<LinkStatus>()
-            val transport = GamepadTransport({ it() }, { statuses.offer(it) }, {})
-            try {
-                transport.connect(PcEndpoint("127.0.0.1", server.localPort, false, 123456))
-                val frame = DatagramPacket(ByteArray(32), 32)
-                server.receive(frame)
-                assertEquals(14, frame.length)
-                assertEquals(5.toByte(), frame.data[0])
-                assertEquals(123456, ByteBuffer.wrap(frame.data).order(java.nio.ByteOrder.LITTLE_ENDIAN).getInt(10))
-                frame.data[0] = 6
-                server.send(DatagramPacket(frame.data, 10, frame.socketAddress))
-                assertEquals(LinkStatus.OFFLINE, statuses.poll(2, TimeUnit.SECONDS))
-                assertEquals(LinkStatus.CONNECTING, statuses.poll(2, TimeUnit.SECONDS))
-                assertEquals(LinkStatus.WRONG_PIN, statuses.poll(2, TimeUnit.SECONDS))
-            } finally {
-                transport.close()
-            }
-        }
-    }
-
-    @Test
-    fun `wireless retries a busy transport handoff and then sends state`() {
-        DatagramSocket(0, loopback).use { server ->
-            server.soTimeout = 2000
-            val statuses = LinkedBlockingQueue<LinkStatus>()
-            val transport = GamepadTransport({ it() }, { statuses.offer(it) }, {})
-            try {
-                transport.connect(PcEndpoint("127.0.0.1", server.localPort, false, 123456))
-                for (reply in listOf(8, 3)) {
-                    val frame = DatagramPacket(ByteArray(32), 32)
-                    server.receive(frame)
-                    assertEquals(14, frame.length)
-                    frame.data[0] = reply.toByte()
-                    server.send(DatagramPacket(frame.data, 10, frame.socketAddress))
-                }
-                assertEquals(LinkStatus.OFFLINE, statuses.poll(2, TimeUnit.SECONDS))
-                assertEquals(LinkStatus.CONNECTING, statuses.poll(2, TimeUnit.SECONDS))
-                assertEquals(LinkStatus.CONNECTED, statuses.poll(2, TimeUnit.SECONDS))
-                val state = DatagramPacket(ByteArray(32), 32)
-                server.receive(state)
-                assertEquals(16, state.length)
-            } finally {
-                transport.close()
-            }
-        }
-    }
-
-    @Test
     fun `USB reads a split frame and prefixes the outgoing state length`() {
         ServerSocket(0, 1, loopback).use { server ->
             openPacketLink(PcEndpoint("", server.localPort, wired = true)).use { link ->

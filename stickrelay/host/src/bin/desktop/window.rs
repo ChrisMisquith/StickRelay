@@ -29,6 +29,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 use process::{ReceiverProcess, Update};
 
+const DEVICES: usize = 108;
 const START: usize = 101;
 const COPY: usize = 102;
 const TEST: usize = 103;
@@ -198,7 +199,7 @@ unsafe extern "system" fn window_proc(
     // The window procedure posts actions so UI changes happen outside reentrant Win32 callbacks.
     unsafe {
         match message {
-            WM_COMMAND if matches!(wparam, START | COPY | TEST | WIFI | USB | CHECK) => {
+            WM_COMMAND if matches!(wparam, START | COPY | TEST | WIFI | USB | CHECK | DEVICES) => {
                 PostMessageW(window, ACTION, wparam, 0);
                 0
             }
@@ -227,8 +228,11 @@ struct Desktop {
     wifi: HWND,
     usb: HWND,
     wifi_note: HWND,
+    android_ip: HWND,
     usb_note: HWND,
-    pin: HWND,
+    devices: HWND,
+    code: String,
+    ids: Vec<String>,
     connections: Connections,
     status: HWND,
     detail: HWND,
@@ -298,7 +302,7 @@ impl Desktop {
         )?;
         let detail = label(w!(""), [24, 58, 446, 55])?;
         label(w!("PC address"), [24, 122, 270, 20])?;
-        label(w!("Wi-Fi PIN"), [348, 122, 118, 20])?;
+        label(w!("Wi-Fi trust"), [348, 122, 118, 20])?;
         let address = control(
             w!("EDIT"),
             w!(""),
@@ -310,8 +314,19 @@ impl Desktop {
         let copy = button(COPY, w!("Copy address"), [214, 149, 110, 30])?;
         let toggle = button(START, w!("Start receiver"), [24, 417, 148, 34])?;
         let test = button(TEST, w!("Game Controllers"), [182, 417, 150, 34])?;
-        let pin = control(w!("STATIC"), w!("—"), 0, 0, [348, 144, 122, 38], title)?;
+        let devices = button(DEVICES, w!("Controllers"), [340, 149, 130, 30])?;
         let wifi = button(WIFI, w!("Check Wi-Fi"), [24, 206, 136, 36])?;
+        let android_ip = control(
+            w!("EDIT"),
+            w!(""),
+            WS_BORDER | WS_TABSTOP,
+            109,
+            [24, 249, 136, 28],
+            body,
+        )?;
+        unsafe {
+            ShowWindow(android_ip, SW_HIDE);
+        }
         let wifi_note = label(
             w!("Checking Windows network settings…"),
             [177, 201, 293, 88],
@@ -321,10 +336,13 @@ impl Desktop {
         button(CHECK, w!("Refresh"), [342, 417, 128, 34])?;
         let mut app = Self {
             window,
-            pin,
+            devices,
+            code: String::new(),
+            ids: Vec::new(),
             wifi,
             usb,
             wifi_note,
+            android_ip,
             usb_note,
             connections: Connections::new(),
             status,
@@ -355,6 +373,7 @@ impl Desktop {
                 SendMessageW(self.address, WM_COPY, 0, 0);
                 SendMessageW(self.address, EM_SETSEL, 0, 0);
             },
+            DEVICES => self.manage_trust(),
             CHECK => self.refresh_connections(),
             WIFI => self.wifi_action(),
             USB => self.usb_action(),
@@ -372,6 +391,74 @@ impl Desktop {
                 }
             }
             _ => {}
+        }
+    }
+
+    fn manage_trust(&mut self) {
+        let Some(receiver) = &mut self.receiver else {
+            return;
+        };
+        let question = |message: &str| unsafe {
+            MessageBoxW(
+                self.window,
+                wide(message).as_ptr(),
+                w!("StickRelay • Wi-Fi controllers"),
+                MB_YESNO | MB_DEFBUTTON2 | MB_ICONQUESTION,
+            ) == IDYES
+        };
+        if !self.code.is_empty() {
+            if question(&format!(
+                "Does Android show {}?\n\nOnly trust this device if both codes match.",
+                self.code
+            )) {
+                receiver.command(&format!("ALLOW {}", self.code));
+            } else {
+                receiver.command(&format!("DENY {}", self.code));
+            }
+            return;
+        }
+        if self.ids.is_empty() {
+            unsafe {
+                MessageBoxW(
+                    self.window,
+                    w!("No trusted controllers. Choose PC → Wi-Fi → Pair on Android."),
+                    w!("StickRelay"),
+                    MB_OK,
+                );
+            }
+            return;
+        }
+        unsafe {
+            let menu = CreatePopupMenu();
+            if menu.is_null() {
+                return;
+            }
+            for (i, id) in self.ids.iter().enumerate() {
+                AppendMenuW(
+                    menu,
+                    MF_STRING,
+                    i + 1,
+                    wide(&format!("Forget {id}")).as_ptr(),
+                );
+            }
+            let mut rect = RECT::default();
+            GetWindowRect(self.devices, &mut rect);
+            let choice = TrackPopupMenu(
+                menu,
+                TPM_RETURNCMD,
+                rect.left,
+                rect.bottom,
+                0,
+                self.window,
+                null(),
+            );
+            DestroyMenu(menu);
+            if choice > 0
+                && let Some(id) = self.ids.get(choice as usize - 1)
+                && question(&format!("Disconnect and forget controller {id}?"))
+            {
+                receiver.command(&format!("FORGET {id}"));
+            }
         }
     }
 
@@ -435,8 +522,18 @@ impl Desktop {
         match update {
             Update::Error(error) => self.error = Some(error),
             _ if self.stopping => {}
-            Update::Ready { pin, usb } => {
-                set_text(self.pin, &pin);
+            Update::Trust { code, ids } => {
+                self.code = code;
+                self.ids = ids;
+                let text = if self.code.is_empty() {
+                    format!("Controllers ({})", self.ids.len())
+                } else {
+                    "Review pair".into()
+                };
+                set_text(self.devices, &text);
+            }
+            Update::Ready { usb } => {
+                enable(self.devices, true);
                 enable(self.usb, usb);
                 if !usb {
                     set_text(
@@ -486,14 +583,15 @@ impl Desktop {
         set_text(self.status, "Waiting for Android");
         set_text(
             self.detail,
-            "Open PC on Android. Choose Wi-Fi and enter the PIN below, or set up USB with a data cable.",
+            "Open PC on Android. Choose Wi-Fi and compare codes with Review pair, or set up USB with a data cable.",
         );
     }
 
     fn show_stopped(&mut self) {
         self.stopping = false;
         self.connections.stop_usb();
-        set_text(self.pin, "—");
+        enable(self.devices, false);
+        set_text(self.devices, "Controllers");
         set_text(self.usb, "Set up USB");
         set_text(
             self.usb_note,

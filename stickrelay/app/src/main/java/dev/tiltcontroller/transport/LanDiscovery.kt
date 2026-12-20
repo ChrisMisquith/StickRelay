@@ -38,7 +38,7 @@ internal fun discoverPcs(port: Int): List<String> {
                 socket.receive(reply)
                 val address = reply.address
                 if (address is Inet4Address && reply.port == port &&
-                    GamepadWire.reply(reply.data, reply.length, nonce) == GamepadWire.Reply.ACCEPTED
+                    GamepadWire.isPong(reply.data, reply.length, nonce)
                 ) {
                     address.hostAddress?.let(result::add)
                 }
@@ -49,3 +49,10 @@ internal fun discoverPcs(port: Int): List<String> {
         return result.toList()
     }
 }
+
+internal fun androidAddress(): String? =
+    NetworkInterface.getNetworkInterfaces()?.iterator()?.asSequence()
+        ?.filter { it.name.startsWith("wlan") }
+        ?.flatMap { it.inetAddresses.iterator().asSequence() }
+        ?.filterIsInstance<Inet4Address>()
+        ?.firstOrNull { it.isSiteLocalAddress }?.hostAddress

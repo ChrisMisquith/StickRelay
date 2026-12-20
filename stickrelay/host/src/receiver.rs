@@ -113,11 +113,10 @@ pub fn run(
     socket: &UdpSocket,
     gamepad: &mut impl Gamepad,
     stop: &AtomicBool,
-    pin: Option<u32>,
+    mut pairing: Option<crate::pairing::Pairing>,
     mut on_status: impl FnMut(ReceiverStatus),
 ) -> io::Result<()> {
     socket.set_nonblocking(true)?;
-    let mut pairing = pin.map(crate::pairing::Pairing::new);
     let mut buffer = [0; 512];
     let mut session = Session::default();
     let mut rumble = Rumble::default();
@@ -128,34 +127,36 @@ pub fn run(
 
     while !stop.load(Ordering::Relaxed) {
         let now = Instant::now();
+        if let Some(gate) = &mut pairing {
+            gate.tick(now)?;
+        }
         if session.expire(now) {
             pending = submit(gamepad, ControllerState::default(), now)?;
         }
 
         let datagram = receive(socket, &mut buffer)?;
         if let Some((len, peer)) = datagram {
-            let allowed = pairing.as_ref().is_none_or(|gate| gate.allows(peer, now));
-            match Packet::decode(&buffer[..len]) {
+            let raw = &buffer[..len];
+            let decoded = Packet::decode(raw);
+            let packet = if let Some(gate) = &mut pairing
+                && !peer.ip().is_loopback()
+                && !matches!(decoded, Some(Packet::Discover(_)))
+            {
+                let busy = session.active_peer().is_some_and(|owner| owner != peer);
+                gate.receive(socket, peer, raw, now, busy)
+            } else {
+                decoded
+            };
+            match packet {
                 Some(Packet::Discover(nonce)) => {
                     let _ = socket.send_to(&encode_pong(nonce), peer);
                 }
-                Some(Packet::Pair { nonce, pin }) => {
-                    let busy = session.active_peer().is_some_and(|owner| owner != peer);
-                    if let Some(gate) = pairing.as_mut()
-                        && let Some(reply) = gate.request(peer, pin, now, busy)
-                    {
-                        let _ = socket.send_to(&reply.encode(nonce), peer);
-                    }
-                }
-                Some(Packet::State(state)) if allowed && session.accept(peer, state.seq, now) => {
+                Some(Packet::State(state)) if session.accept(peer, state.seq, now) => {
                     accepted += 1;
                     pending = submit(gamepad, state, now)?;
                 }
-                Some(Packet::Ping(timestamp)) if allowed => {
-                    if let Some(gate) = pairing.as_mut() {
-                        gate.refresh(peer, now);
-                    }
-                    let _ = socket.send_to(&encode_pong(timestamp), peer);
+                Some(Packet::Ping(timestamp)) => {
+                    crate::pairing::send(&mut pairing, socket, peer, &encode_pong(timestamp));
                 }
                 _ => {}
             }
@@ -172,7 +173,7 @@ pub fn run(
             };
             rumble = event;
             if let Some(peer) = session.active_peer() {
-                let _ = socket.send_to(&event.encode(), peer);
+                crate::pairing::send(&mut pairing, socket, peer, &event.encode());
                 rumble_at = now;
             }
         }
@@ -180,7 +181,7 @@ pub fn run(
             && let Some(peer) = session.active_peer()
         {
             // Repeating the current value recovers a missed start or stop datagram.
-            let _ = socket.send_to(&rumble.encode(), peer);
+            crate::pairing::send(&mut pairing, socket, peer, &rumble.encode());
             rumble_at = now;
         }
 

@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
@@ -93,9 +92,9 @@ internal fun editorScale(width: Dp, height: Dp): EditorScale {
 internal fun EditorDock(
     editor: LayoutEditorState,
     selected: Control?,
-    tiltTarget: Control,
+    profile: ControllerProfile,
     scale: EditorScale,
-    onToggleTiltTarget: () -> Unit,
+    onChangeProfile: (ControllerProfile) -> Unit,
     onConnection: (() -> Unit)?,
     onPresets: () -> Unit,
     onSettings: () -> Unit,
@@ -143,9 +142,7 @@ internal fun EditorDock(
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 if (selected != null) {
-                    if (selected == Control.TILT) {
-                        DockAction("Steers: ${tiltTarget.shortLabel}", scale, onToggleTiltTarget)
-                    }
+                    SteeringOptions(selected, profile, onChangeProfile)
                     DockAction(if (editor.resizing) "Close size" else "Size", scale) { editor.resizing = !editor.resizing }
                     DockAction("Remove", scale) { editor.remove(selected) }
                 }
@@ -198,8 +195,10 @@ private fun SizePanel(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(scale.itemSpacing),
     ) {
+        val width = (widthScale * 100f).roundToInt()
+        val size = if (control.fixedRatio) "$width%" else "$width% × ${(heightScale * 100f).roundToInt()}%"
         Text(
-            "${control.label} · ${(widthScale * 100f).roundToInt()}% × ${(heightScale * 100f).roundToInt()}%",
+            "${control.label} · $size",
             fontSize = scale.bodySp,
             fontWeight = FontWeight.SemiBold,
             color = Cockpit.onSurface,
@@ -207,14 +206,11 @@ private fun SizePanel(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        FilterChip(
-            selected = lockAspect,
-            onClick = onToggleLockAspect,
-            modifier = Modifier.height(scale.chipHeight),
-            label = {
-                Text(if (lockAspect) "Ratio locked" else "Lock ratio", fontSize = scale.captionSp, maxLines = 1)
-            },
-        )
+        if (!control.fixedRatio) {
+            ChoiceStrip(listOf(false, true), lockAspect, { if (it) "Locked" else "Free" }, title = "Ratio") {
+                if (it != lockAspect) onToggleLockAspect()
+            }
+        }
         TextButton(
             onClick = onResetSize,
             enabled = !isDefaultSize,
@@ -224,12 +220,17 @@ private fun SizePanel(
             Text("Reset", fontSize = scale.captionSp, maxLines = 1)
         }
     }
-    SizeSliderRow("W", widthScale, "Control width", scale, onResizeWidth)
-    SizeSliderRow("H", heightScale, "Control height", scale, onResizeHeight)
+    if (control.fixedRatio) {
+        SizeSliderRow(control.minScale, "↔", widthScale, "Control size", scale, onResizeWidth)
+        return
+    }
+    SizeSliderRow(control.minScale, "W", widthScale, "Control width", scale, onResizeWidth)
+    SizeSliderRow(control.minScale, "H", heightScale, "Control height", scale, onResizeHeight)
 }
 
 @Composable
 private fun SizeSliderRow(
+    minimum: Float,
     axisLabel: String,
     value: Float,
     description: String,
@@ -251,14 +252,14 @@ private fun SizeSliderRow(
         )
         TextButton(
             onClick = { onChange(value - CONTROL_SCALE_STEP) },
-            enabled = value > MIN_CONTROL_SCALE,
+            enabled = value > minimum,
             modifier = Modifier.size(scale.buttonHeight * .85f),
             contentPadding = PaddingValues(0.dp),
         ) { Text("−", fontSize = scale.titleSp) }
         Slider(
             value = value,
             onValueChange = onChange,
-            valueRange = MIN_CONTROL_SCALE..MAX_CONTROL_SCALE,
+            valueRange = minimum..MAX_CONTROL_SCALE,
             colors = SliderDefaults.colors(
                 thumbColor = Mint,
                 activeTrackColor = Mint,

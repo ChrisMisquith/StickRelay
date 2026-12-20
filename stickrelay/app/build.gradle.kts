@@ -11,8 +11,8 @@ android {
         applicationId = "dev.tiltcontroller"
         minSdk = 26
         targetSdk = 36
-        versionCode = 14
-        versionName = "0.7.2"
+        versionCode = 15
+        versionName = "0.8.0"
     }
 
     buildFeatures {
@@ -33,6 +33,7 @@ androidComponents {
 }
 
 dependencies {
+    implementation("org.signal.forks:noise-java:0.1.1")
     implementation(platform("androidx.compose:compose-bom:2026.02.01"))
     implementation("androidx.core:core-ktx:1.16.0")
     implementation("androidx.activity:activity-compose:1.8.2")

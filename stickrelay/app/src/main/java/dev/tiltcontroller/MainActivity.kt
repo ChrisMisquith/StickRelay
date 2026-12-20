@@ -21,10 +21,12 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
+import dev.tiltcontroller.transport.ControllerTrust
 import dev.tiltcontroller.transport.GamepadRumble
 import dev.tiltcontroller.transport.GamepadTransport
 import dev.tiltcontroller.transport.LinkStatus
 import dev.tiltcontroller.transport.PcEndpoint
+import dev.tiltcontroller.transport.androidAddress
 import dev.tiltcontroller.transport.discoverPcs
 
 class MainActivity : ComponentActivity(), SensorEventListener {
@@ -43,10 +45,22 @@ class MainActivity : ComponentActivity(), SensorEventListener {
 
     private val neutralState = ControllerState()
     private val rumble by lazy { GamepadRumble(this) }
+    private val trust by lazy { ControllerTrust(this) }
+    private var controllerId by mutableStateOf<String?>(null)
+    private var pairingCode by mutableStateOf<String?>(null)
     private val transport by lazy {
         GamepadTransport(
             dispatch = { task -> runOnUiThread { task() } },
             onStatus = { pcStatus = it },
+            trust = trust,
+            onCode = { pairingCode = it },
+            onTrusted = {
+                controllerId = trust.id
+                savedPc = it
+                requestedPc = it
+                preferences.savePc(it)
+                trust.resume = true
+            },
             onRumble = { strength ->
                 pcRumble = strength
                 syncRumble()
@@ -71,6 +85,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     private var pcStatus by mutableStateOf(LinkStatus.OFFLINE)
     private var requestedPc by mutableStateOf<PcEndpoint?>(null)
     private var savedPc by mutableStateOf<PcEndpoint?>(null)
+    private var localAddress by mutableStateOf<String?>(null)
     private var discoveryRunning by mutableStateOf(false)
     private var discoveredPcs by mutableStateOf(emptyList<String>())
     private var searchedPort by mutableStateOf<Int?>(null)
@@ -92,9 +107,12 @@ class MainActivity : ComponentActivity(), SensorEventListener {
         enterFullscreen()
         saved = preferences.loadProfile()
         savedPc = preferences.loadPc()
-        // Only USB can resume after recreation without an in-memory Wi-Fi PIN.
-        requestedPc = savedPc?.takeIf { it.wired && savedInstanceState?.getBoolean("gamepad.pcRequested") == true }
-        state = ControllerState(sensorAvailable = rotationSensor != null, tiltTarget = saved.tiltTarget)
+        controllerId = trust.id
+        requestedPc = savedPc?.takeIf {
+            if (it.wired) savedInstanceState?.getBoolean("gamepad.pcRequested") == true
+            else controllerId != null && trust.resume
+        }
+        state = ControllerState(sensorAvailable = rotationSensor != null, tiltTarget = saved.tiltTarget, wheelTarget = settings.wheelTarget, sliderTarget = settings.sliderTarget)
         draft = savedInstanceState?.getString("gamepad.draft")?.let { layout ->
             val target = savedInstanceState.getString("gamepad.tiltTarget") ?: saved.tiltTarget.name
             ControllerProfile(
@@ -117,8 +135,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     private fun GamepadScreen(profile: ControllerProfile) {
         ControllerScreen(
             state = state,
-            layout = profile.layout,
-            tiltTarget = profile.tiltTarget,
+            profile = profile,
             editing = draft != null,
             connectionStatus = pcStatus,
             onConnection = {
@@ -134,7 +151,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
                 syncRumble()
             },
             onChangeLayout = { draft = draft?.copy(layout = it) },
-            onChangeTiltTarget = { draft = draft?.copy(tiltTarget = it) },
+            onChangeProfile = { draft = it },
             onDrivingLayout = {
                 draft = draft?.copy(layout = preferences.drivingLayout(), tiltTarget = Control.LS)
             },
@@ -162,11 +179,11 @@ class MainActivity : ComponentActivity(), SensorEventListener {
         if (draft != null && settingsControl != null) {
             ControlSettingsDialog(
                 selected = settingsControl,
-                initial = profile.settings,
+                initial = profile,
                 hasVibrator = rumble.hasVibrator,
                 adjustableStrength = rumble.adjustableStrength,
                 onApply = {
-                    draft = draft?.copy(settings = it)
+                    draft = it
                     settingsControl = null
                 },
                 onDismiss = { settingsControl = null },
@@ -180,14 +197,21 @@ class MainActivity : ComponentActivity(), SensorEventListener {
                 canDisconnect = requestedPc != null,
                 searching = discoveryRunning,
                 discovered = discoveredPcs,
+                localAddress = localAddress,
                 searchedPort = searchedPort,
                 onSearch = ::findPcs,
                 onConnect = ::connectPc,
-                onDisconnect = {
-                    requestedPc = null
-                    transport.stop()
+                pairingCode = pairingCode,
+                controllerId = controllerId,
+                onConfirm = transport::confirm,
+                onDisconnect = ::disconnectPc,
+                onForget = {
+                    disconnectPc()
+                    trust.forget()
+                    controllerId = null
                 },
                 onDismiss = {
+                    if (requestedPc?.wired == false && controllerId == null) disconnectPc()
                     showPcDialog = false
                     publishInput()
                     syncRumble()
@@ -279,7 +303,14 @@ class MainActivity : ComponentActivity(), SensorEventListener {
         rumble.update(if (playing && settings.gameRumble) pcRumble else 0)
     }
 
+    private fun disconnectPc() {
+        requestedPc = null
+        trust.resume = false
+        transport.stop()
+    }
+
     private fun connectPc(endpoint: PcEndpoint) {
+        trust.resume = !endpoint.wired && controllerId != null
         savedPc = endpoint
         requestedPc = endpoint
         preferences.savePc(endpoint)
@@ -291,9 +322,11 @@ class MainActivity : ComponentActivity(), SensorEventListener {
         discoveryRunning = true
         searchedPort = null
         Thread({
+            val local = runCatching { androidAddress() }.getOrNull()
             val results = runCatching { discoverPcs(port) }.getOrDefault(emptyList())
             runOnUiThread {
                 if (!isDestroyed) {
+                    localAddress = local
                     discoveredPcs = results
                     searchedPort = port
                     discoveryRunning = false
@@ -306,7 +339,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
         saved = draft ?: return
         preferences.saveProfile(saved)
         draft = null
-        state = state.copy(tiltTarget = saved.tiltTarget)
+        state = state.copy(tiltTarget = saved.tiltTarget, wheelTarget = settings.wheelTarget, sliderTarget = settings.sliderTarget)
         syncRumble()
         updateSensor()
     }

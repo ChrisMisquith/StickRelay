@@ -12,6 +12,7 @@ use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Wifi {
     Public,
+    Device,
     Managed,
     Missing,
     Blocked,
@@ -23,7 +24,10 @@ impl Wifi {
     pub fn message(self) -> &'static str {
         match self {
             Self::Public => {
-                "Public network. Only on a trusted network, open Settings and select Private. Otherwise use USB."
+                "Public Wi-Fi. Enter the Android IP shown under PC → Wi-Fi. Allow only on a trusted LAN or use USB."
+            }
+            Self::Device => {
+                "Public Wi-Fi rule saved. Enter the PC address on Android. Remove the rule if either IP changes."
             }
             Self::Managed => "Managed network. Ask your administrator about UDP 5555 or use USB.",
             Self::Missing => {
@@ -33,7 +37,7 @@ impl Wifi {
                 "Windows blocks this receiver. Review its inbound UDP rules in Firewall or use USB."
             }
             Self::Ready => {
-                "Private network rule found. On Android choose PC → Wi-Fi, select this address and enter the PIN."
+                "Rule found. Select this PC on Android and compare codes under Review pair."
             }
             Self::Unknown => {
                 "Could not check the network. Join the same trusted Wi-Fi and retry. USB also works offline."
@@ -41,6 +45,8 @@ impl Wifi {
         }
     }
 }
+
+pub const DEVICE_RULE: &str = "StickRelay Wi-Fi (Public device UDP 5555)";
 
 pub fn check_wifi() -> Wifi {
     // All COM objects live on this worker thread and drop before RoUninitialize.
@@ -61,6 +67,7 @@ fn inspect() -> Result<Wifi> {
     unsafe {
         let manager: INetworkListManager = CoCreateInstance(&NetworkListManager, None, CLSCTX_ALL)?;
         let list = manager.GetNetworkConnections()?;
+        let public;
         loop {
             let mut entry = [None];
             list.Next(&mut entry, None)?;
@@ -69,8 +76,15 @@ fn inspect() -> Result<Wifi> {
             };
             if conn.GetAdapterId()? == id {
                 match conn.GetNetwork()?.GetCategory()? {
-                    NLM_NETWORK_CATEGORY_PUBLIC => return Ok(Wifi::Public),
-                    NLM_NETWORK_CATEGORY_PRIVATE => break,
+                    NLM_NETWORK_CATEGORY_PUBLIC if profile.IsWlanConnectionProfile()? => {
+                        public = true;
+                        break;
+                    }
+                    NLM_NETWORK_CATEGORY_PUBLIC => return Ok(Wifi::Unknown),
+                    NLM_NETWORK_CATEGORY_PRIVATE => {
+                        public = false;
+                        break;
+                    }
                     _ => return Ok(Wifi::Managed),
                 }
             }
@@ -81,7 +95,12 @@ fn inspect() -> Result<Wifi> {
             return Ok(Wifi::Unknown);
         };
         let host = exe.with_file_name("tilt-controller-host.exe");
-        let mut status = Wifi::Missing;
+        let profile = if public {
+            NET_FW_PROFILE2_PUBLIC
+        } else {
+            NET_FW_PROFILE2_PRIVATE
+        };
+        let mut status = if public { Wifi::Public } else { Wifi::Missing };
         loop {
             let mut value = [VARIANT::default()];
             let mut count = 0;
@@ -97,7 +116,7 @@ fn inspect() -> Result<Wifi> {
                 .eq_ignore_ascii_case(&host.to_string_lossy())
                 || !rule.Enabled()?.as_bool()
                 || rule.Direction()? != NET_FW_RULE_DIR_IN
-                || rule.Profiles()? & NET_FW_PROFILE2_PRIVATE.0 == 0
+                || rule.Profiles()? & profile.0 == 0
                 || !matches!(rule.Protocol()?, 17 | 256)
             {
                 continue;
@@ -109,7 +128,11 @@ fn inspect() -> Result<Wifi> {
             if rule.Action()? == NET_FW_ACTION_BLOCK {
                 return Ok(Wifi::Blocked);
             }
-            status = Wifi::Ready;
+            if public && rule.Name()? == DEVICE_RULE {
+                status = Wifi::Device;
+            } else if status != Wifi::Device {
+                status = Wifi::Ready;
+            }
         }
     }
 }

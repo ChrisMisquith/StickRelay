@@ -48,8 +48,7 @@ internal val Cockpit = darkColorScheme(
 @Composable
 internal fun ControllerScreen(
     state: ControllerState,
-    layout: ControlLayout,
-    tiltTarget: Control,
+    profile: ControllerProfile,
     editing: Boolean,
     connectionStatus: LinkStatus,
     onConnection: () -> Unit,
@@ -57,7 +56,7 @@ internal fun ControllerScreen(
     onSettings: (Control?) -> Unit,
     onEdit: () -> Unit,
     onChangeLayout: (ControlLayout) -> Unit,
-    onChangeTiltTarget: (Control) -> Unit,
+    onChangeProfile: (ControllerProfile) -> Unit,
     onDrivingLayout: () -> Unit,
     onCancel: () -> Unit,
     onSave: () -> Unit,
@@ -65,6 +64,7 @@ internal fun ControllerScreen(
     onCalibrate: () -> Unit,
     onInput: (Control, GamepadInput, Boolean) -> Unit,
 ) {
+    val layout = profile.layout
     val protectedInsets = WindowInsets.waterfall.union(WindowInsets.captionBar)
     val view = LocalView.current
     var cutouts by remember(view) { mutableStateOf(emptyList<ControlBounds>()) }
@@ -111,7 +111,7 @@ internal fun ControllerScreen(
             Box(Modifier.fillMaxSize().onGloballyPositioned { canvasOrigin = it.positionInRoot() }) {
                 if (editing) EditGridDots()
 
-                val displayState = if (editing) state.copy(tiltTarget = tiltTarget) else state
+                val displayState = if (editing) state.copy(tiltTarget = profile.tiltTarget) else state
                 for ((control, position) in layout) key(control) {
                     val base = viewport.getValue(control)
                     val activeMove = drag?.takeIf { it.control == control && !it.fromMenu }
@@ -205,9 +205,9 @@ internal fun ControllerScreen(
                     EditorDock(
                         editor = editor,
                         selected = chosenControl,
-                        tiltTarget = tiltTarget,
+                        profile = profile,
                         scale = ui,
-                        onToggleTiltTarget = { onChangeTiltTarget(if (tiltTarget == Control.RS) Control.LS else Control.RS) },
+                        onChangeProfile = onChangeProfile,
                         onConnection = onConnection.takeUnless { toolbar.includesPc },
                         onPresets = {
                             clearSelection()

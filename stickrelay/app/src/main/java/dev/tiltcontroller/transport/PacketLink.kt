@@ -13,7 +13,7 @@ import java.nio.channels.SocketChannel
 
 internal const val DEFAULT_PC_PORT = 5555
 
-internal data class PcEndpoint(val address: String, val port: Int, val wired: Boolean, val pin: Int? = null) {
+internal data class PcEndpoint(val address: String, val port: Int, val wired: Boolean) {
     fun socketAddress(): InetSocketAddress {
         val parts = if (wired) listOf("127", "0", "0", "1") else address.split('.')
         require(parts.size == 4 && parts.all { part ->

@@ -5,6 +5,8 @@ import dev.tiltcontroller.ControllerState
 import dev.tiltcontroller.GamepadInput
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -53,29 +55,24 @@ class GamepadWireTest {
         val ping = ByteArray(GamepadWire.TIMESTAMP_SIZE)
         GamepadWire.writePing(timestamp, ping)
         assertArrayEquals(byteArrayOf(2, 1, 1, 2, 3, 4, 5, 6, 7, -8), ping)
-        assertNull(GamepadWire.reply(ping, ping.size, timestamp))
+        assertFalse(GamepadWire.isPong(ping, ping.size, timestamp))
         val pongBuffer = ping.copyOf(32).apply { this[0] = 3 }
-        assertEquals(GamepadWire.Reply.ACCEPTED, GamepadWire.reply(pongBuffer, 10, timestamp))
-        assertNull(GamepadWire.reply(pongBuffer, 9, timestamp))
-        assertNull(GamepadWire.reply(pongBuffer, 11, timestamp))
+        assertTrue(GamepadWire.isPong(pongBuffer, 10, timestamp))
+        assertFalse(GamepadWire.isPong(pongBuffer, 9, timestamp))
+        assertFalse(GamepadWire.isPong(pongBuffer, 11, timestamp))
         assertNull(GamepadWire.readRumble(byteArrayOf(4, 2, -1, -128)))
         assertEquals(GamepadWire.Rumble(255, 128), GamepadWire.readRumble(byteArrayOf(4, 1, -1, -128)))
     }
 
     @Test
-    fun `discovery and pairing use exact frames and reject unrelated replies`() {
-        val pair = ByteArray(GamepadWire.PAIR_SIZE)
-        GamepadWire.writePairing(1uL, 123456, pair)
-        assertArrayEquals(byteArrayOf(5, 1, 1, 0, 0, 0, 0, 0, 0, 0, 64, -30, 1, 0), pair)
+    fun `discovery use exact frames and reject unrelated replies`() {
         val frame = ByteArray(GamepadWire.TIMESTAMP_SIZE)
         GamepadWire.writeDiscovery(1uL, frame)
         assertArrayEquals(byteArrayOf(7, 1, 1, 0, 0, 0, 0, 0, 0, 0), frame)
-        frame[0] = 6
-        assertEquals(GamepadWire.Reply.WRONG_PIN, GamepadWire.reply(frame, 10, 1uL))
-        assertNull(GamepadWire.reply(frame, 10, 2uL))
-        frame[0] = 8
-        assertEquals(GamepadWire.Reply.BUSY, GamepadWire.reply(frame, 10, 1uL))
+        assertFalse(GamepadWire.isPong(frame, 10, 1uL))
+        frame[0] = 3
+        assertFalse(GamepadWire.isPong(frame, 10, 2uL))
         frame[1] = 2
-        assertNull(GamepadWire.reply(frame, 10, 1uL))
+        assertFalse(GamepadWire.isPong(frame, 10, 1uL))
     }
 }

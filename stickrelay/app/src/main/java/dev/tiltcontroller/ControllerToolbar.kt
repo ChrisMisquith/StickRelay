@@ -71,8 +71,8 @@ internal fun ControllerToolbar(
     val ink = Cockpit.onSurfaceVariant
     val indicator = when (status) {
         LinkStatus.CONNECTED -> Mint
-        LinkStatus.CONNECTING, LinkStatus.WAITING -> Color(0xFFFFCD78)
-        LinkStatus.WRONG_PIN, LinkStatus.BUSY, LinkStatus.FAILED -> Cockpit.error
+        LinkStatus.VERIFY, LinkStatus.CONNECTING, LinkStatus.WAITING -> Color(0xFFFFCD78)
+        LinkStatus.REVOKED, LinkStatus.BUSY, LinkStatus.FAILED -> Cockpit.error
         LinkStatus.OFFLINE -> Cockpit.outline
     }
     Box(modifier, contentAlignment = Alignment.Center) {

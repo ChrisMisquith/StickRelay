@@ -37,7 +37,12 @@ internal fun Modifier.playInput(
                     down.position.y < 0f || down.position.y >= size.height)
             ) return@awaitEachGesture
             down.consume()
-            fun inputAt(point: Offset) = control.inputAt(point.x, point.y, size.width, size.height, settings)
+            val wheel = if (control == Control.WHEEL) WheelGesture(settings.wheelDegrees) else null
+            fun inputAt(point: Offset) = wheel?.move(
+                (point.x - size.width / 2f) / minOf(size.width, size.height),
+                (point.y - size.height / 2f) / minOf(size.width, size.height),
+            )
+                ?: control.inputAt(point.x, point.y, size.width, size.height, settings)
             try {
                 var previous = inputAt(down.position)
                 update(previous, true)
@@ -59,7 +64,7 @@ internal fun Modifier.playInput(
         contentDescription = control.nameInMenu
         stateDescription = when (control.kind) {
             InputKind.STICK, InputKind.DPAD -> "X ${(value.x * 100).roundToInt()}, Y ${(value.y * 100).roundToInt()}"
-            InputKind.TRIGGER, InputKind.STEERING -> "${(value.x * 100).roundToInt()}%"
+            InputKind.TRIGGER, InputKind.WHEEL, InputKind.STEERING -> "${(value.x * 100).roundToInt()}%"
             else -> if (value == Neutral) "Released" else "Pressed"
         }
         if (control.kind == InputKind.BUTTON) {
@@ -68,7 +73,7 @@ internal fun Modifier.playInput(
                 onInput(if (value == Neutral) GamepadInput(1f) else Neutral, false)
                 true
             }
-        } else if (control.kind == InputKind.TRIGGER || control.kind == InputKind.STEERING) {
+        } else if (control.kind == InputKind.TRIGGER || control.kind == InputKind.STEERING || control == Control.WHEEL) {
             val range = if (control.kind == InputKind.TRIGGER) 0f..1f else -1f..1f
             progressBarRangeInfo = ProgressBarRangeInfo(value.x, range)
             setProgress {

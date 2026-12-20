@@ -1,6 +1,5 @@
 package dev.tiltcontroller
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,7 +12,6 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -40,18 +38,20 @@ import kotlin.math.roundToInt
 
 internal val LocalControlSettings = staticCompositionLocalOf { ControlSettings() }
 
-private val adjustable = listOf(Control.LT_ANALOG, Control.RT_ANALOG, Control.LS, Control.RS, Control.TILT)
+private val adjustable = listOf(Control.LT_ANALOG, Control.RT_ANALOG, Control.LS, Control.RS, Control.TILT, Control.WHEEL, Control.STEERING)
 
 @Composable
 internal fun ControlSettingsDialog(
     selected: Control?,
-    initial: ControlSettings,
+    initial: ControllerProfile,
     hasVibrator: Boolean,
     adjustableStrength: Boolean,
-    onApply: (ControlSettings) -> Unit,
+    onApply: (ControllerProfile) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var settings by remember { mutableStateOf(initial) }
+    var profile by remember { mutableStateOf(initial) }
+    val settings = profile.settings
+    fun change(value: ControlSettings) { profile = profile.copy(settings = value) }
     var tab by remember { mutableStateOf<Control?>(selected?.takeIf { it in adjustable } ?: Control.RT_ANALOG) }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
@@ -62,31 +62,34 @@ internal fun ControlSettingsDialog(
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("Control settings", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                     TextButton(onClick = onDismiss) { Text("Cancel") }
-                    Button(onClick = { onApply(settings) }) { Text("Apply") }
+                    Button(onClick = { onApply(profile) }) { Text("Apply") }
                 }
-                Row(
-                    Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    for (control in adjustable) {
-                        val label = if (control == Control.TILT) "Tilt" else control.shortLabel
-                        FilterChip(tab == control, { tab = control }, { Text(label) })
+                ChoiceStrip(adjustable + listOf(null), tab, {
+                    when (it) {
+                        null -> "Vibration"
+                        Control.TILT -> "Tilt"
+                        Control.STEERING -> "Slider"
+                        else -> it.shortLabel
                     }
-                    FilterChip(tab == null, { tab = null }, { Text("Vibration") })
-                }
+                }) { tab = it }
                 key(tab) {
                     Column(Modifier.heightIn(max = 310.dp).verticalScroll(rememberScrollState())) {
                         val control = tab
+                        SteeringOptions(control, profile) { profile = it }
                         if (control == null) {
                             if (hasVibrator) {
-                                VibrationPanel(settings, adjustableStrength) { settings = it }
+                                VibrationPanel(settings, adjustableStrength, ::change)
                             } else {
                                 Text("No vibration motor detected on this device.")
                             }
+                        } else if (control == Control.WHEEL) {
+                            Text("Drag the rim to steer. Release to center. More travel gives finer control.")
+                        } else if (control == Control.STEERING) {
+                            Text("Slide left or right to steer. Release to center.")
                         } else {
-                            ResponsePanel(control, settings) { settings = it }
+                            ResponsePanel(control, settings, ::change)
                         }
-                        TextButton(onClick = { settings = ControlSettings() }) { Text("Reset all control settings") }
+                        TextButton(onClick = { change(ControlSettings()) }) { Text("Reset all control settings") }
                     }
                 }
             }
@@ -115,7 +118,7 @@ private fun ResponsePanel(control: Control, settings: ControlSettings, change: (
         change(settings.withResponse(control, response.copy(fullAt = it)))
     }
     if (tilt) {
-        SettingSwitch("Tap to recenter • hold to turn off", settings.tapToCenter) {
+        SettingSwitch("Tap tilt to recenter • use On/Off to toggle", settings.tapToCenter) {
             change(settings.copy(tapToCenter = it))
         }
         if (!settings.tapToCenter) Text("Tap to toggle tilt. Hold to recenter.", style = MaterialTheme.typography.bodySmall)

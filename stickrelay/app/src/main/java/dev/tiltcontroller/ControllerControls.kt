@@ -2,6 +2,7 @@ package dev.tiltcontroller
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -9,7 +10,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -68,7 +68,7 @@ internal fun ControllerControl(
 
     Surface(
         modifier = modifier.then(input),
-        shape = if (control.kind == InputKind.STICK || control in FaceButtons) CircleShape else RoundedCornerShape(26),
+        shape = if (control.circular) CircleShape else RoundedCornerShape(26),
         border = when {
             blocked -> BorderStroke(2.dp, Cockpit.error)
             selected -> BorderStroke(2.dp, Mint)
@@ -90,6 +90,7 @@ internal fun ControllerControl(
             InputKind.STICK -> Stick(control, value, accent, tiltDriven = !editing && state.isTiltControlling(control))
             InputKind.DPAD -> DirectionPad(value)
             InputKind.TRIGGER -> Track(control, value.x, accent, horizontal = false)
+            InputKind.WHEEL -> TouchWheel(value.x, accent)
             InputKind.STEERING -> Track(control, value.x, accent, horizontal = true)
             InputKind.TILT -> TiltButton(state, value.x, editing, onToggleTilt, onCalibrate)
             InputKind.BUTTON -> BoxWithConstraints(contentAlignment = Alignment.Center) {
@@ -104,8 +105,6 @@ internal fun ControllerControl(
         }
     }
 }
-
-internal val FaceButtons = setOf(Control.A, Control.B, Control.X, Control.Y)
 
 @Composable
 private fun Stick(control: Control, value: GamepadInput, accent: Color, tiltDriven: Boolean) {
@@ -283,63 +282,54 @@ private fun TiltButton(
             }
     }
 
-    BoxWithConstraints(
-        Modifier.fillMaxSize().then(interaction).padding(horizontal = 6.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        val iconSize = minOf(20.dp, maxHeight * .48f, maxWidth * .48f)
-        val showLabel = maxWidth >= 52.dp
-        val showTarget = (state.sensorAvailable || editing) && maxHeight >= 40.dp
-        val labelWidth = (maxWidth - iconSize - 5.dp).coerceAtLeast(0.dp)
-        val primaryHeight = maxHeight * if (showTarget) .56f else .84f
-        val targetHeight = maxHeight * .4f
-        val active = state.calibrated && !editing
-        val iconColor = when {
-            !state.sensorAvailable && !editing -> Cockpit.outline
-            active -> Mint
-            else -> Cockpit.onSurfaceVariant
-        }
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
+    val active = state.calibrated && !editing
+    Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+        Column(
+            Modifier.weight(1f).fillMaxSize().then(interaction),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
         ) {
-            Canvas(Modifier.size(iconSize)) {
-                val radius = size.minDimension * .42f
-                val line = (size.minDimension * .11f).coerceAtLeast(1.5.dp.toPx())
-                rotate(if (active) value * settings.tilt.fullAt else 0f) {
-                    drawCircle(iconColor, radius, style = Stroke(line))
-                    drawLine(iconColor, center, center + Offset(-.97f, -.24f) * radius, line, StrokeCap.Round)
-                    drawLine(iconColor, center, center + Offset(.97f, -.24f) * radius, line, StrokeCap.Round)
-                    drawLine(iconColor, center, center + Offset(0f, 1f) * radius, line, StrokeCap.Round)
-                }
+            val text = when {
+                !state.sensorAvailable && !editing -> "N/A"
+                active -> "${(value * 100f).roundToInt()}%"
+                else -> "Tilt"
             }
-            if (showLabel) {
-                val target = state.resolvedTiltTarget.shortLabel
-                val primaryText = when {
-                    !state.sensorAvailable && !editing -> "N/A"
-                    active -> "${(value * 100f).roundToInt()}%"
-                    else -> "Tilt"
-                }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    ControlLabel(
-                        primaryText,
-                        width = labelWidth,
-                        height = primaryHeight,
-                        color = if (active) Cockpit.onSurface else Cockpit.onSurfaceVariant,
-                        limit = 26f,
-                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                    )
-                    if (showTarget) {
-                        ControlLabel(
-                            target,
-                            width = labelWidth,
-                            height = targetHeight,
-                            color = if (active) Mint else Cockpit.onSurfaceVariant.copy(alpha = .72f),
-                            limit = 19f,
-                        )
-                    }
-                }
-            }
+            Text(text, fontSize = 14.sp, lineHeight = 16.sp, maxLines = 1)
+            Text(state.resolvedTiltTarget.shortLabel, fontSize = 11.sp, lineHeight = 13.sp, color = Cockpit.onSurfaceVariant, maxLines = 1)
         }
+        val toggle = if (editing) Modifier else Modifier.clickable(
+            enabled = state.sensorReady, role = Role.Switch, onClick = onToggleTilt,
+        ).semantics { contentDescription = if (active) "Turn tilt off" else "Turn tilt on" }
+        BoxWithConstraints(Modifier.weight(.85f).fillMaxSize().then(toggle), contentAlignment = Alignment.Center) {
+            Canvas(Modifier.fillMaxSize()) {
+                drawRect(if (active) Mint else Cockpit.surfaceVariant)
+            }
+            ControlLabel(if (active) "ON" else "OFF", width = maxWidth * .74f, height = maxHeight * .5f,
+                color = if (active) Cockpit.onPrimary else Cockpit.onSurfaceVariant, limit = 20f)
+        }
+    }
+}
+
+private val wheelSpokes = floatArrayOf(-12f, 90f, 192f)
+
+@Composable
+private fun TouchWheel(input: Float, accent: Color) {
+    val settings = LocalControlSettings.current
+    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val r = size.minDimension * .45f
+            val rim = Stroke(r * .14f)
+            rotate(input * settings.wheelDegrees / 2f) {
+                drawCircle(Cockpit.outline, r, style = rim)
+                for (angle in wheelSpokes) {
+                    rotate(angle) { drawLine(Cockpit.outline, center, center + Offset(r, 0f), r * .11f) }
+                }
+                drawArc(accent, -99f, 18f, false, center - Offset(r, r), Size(2 * r, 2 * r), style = rim)
+            }
+            drawCircle(Cockpit.surfaceVariant, r * .41f)
+        }
+        val diameter = minOf(maxWidth, maxHeight)
+        ControlLabel(if (input == 0f) "${settings.wheelDegrees}°" else "${(input * 100).roundToInt()}%",
+            width = diameter * .3f, height = diameter * .2f, color = accent, limit = 23f)
     }
 }

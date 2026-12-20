@@ -100,7 +100,9 @@ internal fun decodeLayout(value: String): ControlLayout = buildMap {
             ?.takeIf { it in MIN_CONTROL_SCALE..MAX_CONTROL_SCALE } ?: widthScale
         control.alternate?.let { remove(it) }
         val position = if (x != null && y != null && x in 0f..1f && y in 0f..1f) {
-            ControlPosition(x, y, widthScale, heightScale)
+            // Fit previously stretched controls inside their original bounds.
+            if (control.fixedRatio) ControlPosition(x, y, minOf(widthScale, heightScale))
+            else ControlPosition(x, y, widthScale.coerceAtLeast(control.minScale), heightScale.coerceAtLeast(control.minScale))
         } else null
         put(control, position)
     }

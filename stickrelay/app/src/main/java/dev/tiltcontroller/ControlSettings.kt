@@ -22,6 +22,8 @@ internal val TriggerResponse = Response(5, 85)
 internal val StickResponse = Response(8, 100)
 internal val TiltResponse = Response(2, 35)
 
+internal val WheelAngles = listOf(180, 270, 360)
+
 internal data class ControlSettings(
     val lt: Response = TriggerResponse,
     val rt: Response = TriggerResponse,
@@ -36,6 +38,9 @@ internal data class ControlSettings(
     val gameRumble: Boolean = true,
     val pulseMs: Int = 18,
     val pulseStrength: Int = 45,
+    val wheelDegrees: Int = 270,
+    val wheelTarget: Control = Control.LS,
+    val sliderTarget: Control = Control.LS,
 ) {
     fun response(control: Control) = when (control) {
         Control.LT_ANALOG -> lt

@@ -4,11 +4,11 @@
 
 Turn an Android phone or tablet into a customizable Xbox 360 gamepad for Windows over Wi-Fi or USB.
 
-**[Download Android APK](https://github.com/ChrisMisquith/StickRelay/releases/download/stickrelay-v0.7.2/StickRelay-0.7.2.apk)** · **[Download Windows installer](https://github.com/ChrisMisquith/StickRelay/releases/download/stickrelay-v0.7.1/StickRelay-0.7.1-windows-x64-setup.exe)** · [Android release notes and checksums](https://github.com/ChrisMisquith/StickRelay/releases/tag/stickrelay-v0.7.2) · [Windows checksums](https://github.com/ChrisMisquith/StickRelay/releases/tag/stickrelay-v0.7.1)
+**[Download Android APK](https://github.com/ChrisMisquith/StickRelay/releases/download/stickrelay-v0.8.0/StickRelay-0.8.0.apk)** · **[Download Windows installer](https://github.com/ChrisMisquith/StickRelay/releases/download/stickrelay-v0.8.0/StickRelay-0.8.0-windows-x64-setup.exe)** · [Windows ZIP](https://github.com/ChrisMisquith/StickRelay/releases/download/stickrelay-v0.8.0/StickRelay-0.8.0-windows-x64.zip) · [Release notes and checksums](https://github.com/ChrisMisquith/StickRelay/releases/tag/stickrelay-v0.8.0)
 
 ## Quick start
 
-Follow the [installation and pairing guide](../README.md#quick-start). Setup offers to install ViGEmBus if missing. The Windows binaries are unsigned. The release APK installs separately from the previous debug app.
+Update both apps to 0.8.0 for encrypted Wi-Fi. Follow the [installation and pairing guide](../README.md#quick-start). Setup offers to install ViGEmBus if missing. The Windows binaries are unsigned. The release APK installs separately from the previous debug app.
 
 ## Build from source
 

@@ -1,5 +1,5 @@
 use std::error::Error;
-use std::io::{self, Read, Write};
+use std::io::{self, BufRead, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -51,11 +51,16 @@ pub fn run() -> Result<(), Box<dyn Error>> {
     if std::env::args().nth(1).as_deref() == Some("--gui-child") {
         let stop = Arc::new(AtomicBool::new(false));
         let signal = Arc::clone(&stop);
+        let (commands, input) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
-            let _ = io::stdin().lock().read(&mut [0; 1]);
+            for line in io::stdin().lock().lines().map_while(Result::ok) {
+                if commands.send(line).is_err() {
+                    break;
+                }
+            }
             signal.store(true, Ordering::Relaxed);
         });
-        let result = run_receiver(Ipv4Addr::UNSPECIFIED.into(), 5555, stop, true);
+        let result = run_receiver(Ipv4Addr::UNSPECIFIED.into(), 5555, stop, Some(input));
         if let Err(error) = &result {
             let _ = writeln!(io::stdout().lock(), "ERROR\t{error}");
         }
@@ -88,15 +93,19 @@ pub fn run() -> Result<(), Box<dyn Error>> {
     let stop = Arc::new(AtomicBool::new(false));
     let signal = Arc::clone(&stop);
     ctrlc::set_handler(move || signal.store(true, Ordering::Relaxed))?;
-    run_receiver(bind, port, stop, false)
+    run_receiver(bind, port, stop, None)
 }
 
 fn run_receiver(
     bind: IpAddr,
     port: u16,
     stop: Arc<AtomicBool>,
-    gui: bool,
+    commands: Option<std::sync::mpsc::Receiver<String>>,
 ) -> Result<(), Box<dyn Error>> {
+    let gui = commands.is_some();
+    let pairing = commands
+        .map(tilt_controller_host::pairing::Pairing::new)
+        .transpose()?;
     let socket = UdpSocket::bind((bind, port)).map_err(|error| {
         format!("Could not open UDP port {port}. Close any other receiver and try again. {error}")
     })?;
@@ -128,28 +137,8 @@ fn run_receiver(
             None
         }
     };
-    let mut pin = None;
     if gui {
-        use windows_sys::Win32::Security::Cryptography::{
-            BCRYPT_USE_SYSTEM_PREFERRED_RNG, BCryptGenRandom,
-        };
-        let mut bytes = [0u8; 4];
-        // SAFETY: the system RNG fills the four-byte array with a null provider.
-        if unsafe {
-            BCryptGenRandom(
-                std::ptr::null_mut(),
-                bytes.as_mut_ptr(),
-                4,
-                BCRYPT_USE_SYSTEM_PREFERRED_RNG,
-            )
-        } < 0
-        {
-            stop.store(true, Ordering::Relaxed);
-            return Err("Could not generate a pairing code".into());
-        }
-        let code = 100000 + u32::from_le_bytes(bytes) % 900000;
-        pin = Some(code);
-        let _ = writeln!(io::stdout().lock(), "READY\t{code}\t{}", usb.is_some());
+        let _ = writeln!(io::stdout().lock(), "READY\t{}", usb.is_some());
     } else {
         println!(
             "Xbox 360 controller ready | UDP {} | Ctrl+C to unplug",
@@ -159,7 +148,7 @@ fn run_receiver(
             println!("USB available | adb reverse tcp:{port} tcp:{port}");
         }
     }
-    let result = receiver::run(&socket, &mut pad, &stop, pin, |status| {
+    let result = receiver::run(&socket, &mut pad, &stop, pairing, |status| {
         if gui {
             let _ = writeln!(
                 io::stdout().lock(),

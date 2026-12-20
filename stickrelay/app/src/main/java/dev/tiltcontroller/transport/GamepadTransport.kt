@@ -14,7 +14,8 @@ internal enum class LinkStatus(val label: String) {
     CONNECTED("PC ready"),
     WAITING("PC offline"),
     FAILED("PC offline"),
-    WRONG_PIN("Check PIN"),
+    VERIFY("Compare codes"),
+    REVOKED("Pair again"),
     BUSY("PC busy"),
 }
 
@@ -22,8 +23,12 @@ internal class GamepadTransport(
     private val dispatch: (() -> Unit) -> Unit,
     private val onStatus: (LinkStatus) -> Unit,
     private val onRumble: (Int) -> Unit,
+    private val trust: ControllerTrust? = null,
+    private val onCode: (String?) -> Unit = {},
+    private val onTrusted: (PcEndpoint) -> Unit = {},
 ) {
     private class Session(val endpoint: PcEndpoint) {
+        @Volatile var confirmed: String? = null
         @Volatile var stopped = false
         @Volatile var connected = false
         @Volatile var thread: Thread? = null
@@ -51,6 +56,8 @@ internal class GamepadTransport(
     }
 
     fun connect(endpoint: PcEndpoint) {
+        // Only the JVM loopback test harness can omit a credential store.
+        require(trust != null || endpoint.socketAddress().address.isLoopbackAddress)
         stop()
         val session = Session(endpoint)
         active = session
@@ -58,7 +65,10 @@ internal class GamepadTransport(
         worker.execute { run(session) }
     }
 
+    fun confirm(code: String) { active?.confirmed = code }
+
     fun stop() {
+        onCode(null)
         val session = active
         active = null
         if (session != null) {
@@ -78,27 +88,44 @@ internal class GamepadTransport(
         if (session.stopped) return
         session.thread = Thread.currentThread()
         try {
+            var endpoint = session.endpoint
+            var failures = 0
             while (!session.stopped) {
                 try {
-                    openPacketLink(session.endpoint).use { stream(session, it) }
+                    openPacketLink(endpoint).use { link ->
+                        if (endpoint.wired || trust == null) {
+                            stream(session, link)
+                        } else {
+                            val identity = try {
+                                trust.load()
+                            } catch (_: IOException) {
+                                throw PairingFailure(LinkStatus.FAILED)
+                            }
+                            negotiate(link, identity) { !session.stopped }.use { secure ->
+                                if (identity == null) {
+                                    report(session) { onCode(secure.code); onStatus(LinkStatus.VERIFY) }
+                                }
+                                stream(session, secure, endpoint, identity == null)
+                            }
+                        }
+                    }
                     break
                 } catch (error: IOException) {
-                    if (!session.endpoint.wired) throw error
                     session.connected = false
                     session.edges.clear()
-                    report(session) {
-                        onRumble(0)
-                        onStatus(LinkStatus.WAITING)
+                    val status = (error as? PairingFailure)?.status ?: LinkStatus.WAITING
+                    report(session) { onCode(null); onRumble(0); onStatus(status) }
+                    if (session.stopped || status == LinkStatus.REVOKED || status == LinkStatus.FAILED) break
+                    // A changed DHCP address is only a hint. Authentication still requires the saved PC key.
+                    if (!endpoint.wired && trust?.id != null && ++failures % 2 == 0) {
+                        val found = runCatching { discoverPcs(endpoint.port) }.getOrDefault(emptyList())
+                        if (found.isNotEmpty()) endpoint = endpoint.copy(address = found[(failures / 2 - 1) % found.size])
                     }
-                    // The desktop may still be waiting for USB authorization or a cable.
                     LockSupport.parkNanos(1_000_000_000L)
                 }
             }
-        } catch (_: IOException) {
-            report(session) {
-                onRumble(0)
-                onStatus(LinkStatus.FAILED)
-            }
+        } catch (_: java.security.GeneralSecurityException) {
+            report(session) { onStatus(LinkStatus.FAILED) }
         } catch (_: SecurityException) {
             report(session) { onStatus(LinkStatus.FAILED) }
         } finally {
@@ -107,23 +134,24 @@ internal class GamepadTransport(
         }
     }
 
-    private fun stream(session: Session, link: PacketLink) {
+    private fun stream(
+        session: Session,
+        link: PacketLink,
+        endpoint: PcEndpoint = session.endpoint,
+        needsConfirmation: Boolean = false,
+    ) {
         val statePacket = ByteBuffer.allocate(GamepadWire.STATE_SIZE)
         val pingPacket = ByteBuffer.allocate(GamepadWire.TIMESTAMP_SIZE)
-        val pin = session.endpoint.pin.takeUnless { session.endpoint.wired }
-        val pairPacket = ByteBuffer.allocate(GamepadWire.PAIR_SIZE)
         val incoming = ByteBuffer.allocate(512)
         val neutral = ControllerState()
         var sequence = 0
         var nextState = 0L
         var nextPing = 0L
-        val openedAt = System.nanoTime()
         var sentPing = 0uL
-        var lastPong = openedAt
-        var lastRumble = openedAt
+        var lastPong = System.nanoTime()
+        var lastRumble = lastPong
         var rumble = 0
         var streaming = false
-        var status = LinkStatus.CONNECTING
 
         fun sendState(value: ControllerState) {
             statePacket.clear()
@@ -132,70 +160,49 @@ internal class GamepadTransport(
             streaming = true
         }
 
-        fun showStatus(next: LinkStatus) {
-            if (status == next) return
-            status = next
-            report(session) { onStatus(next) }
-        }
-
         try {
             while (!session.stopped) {
                 val now = System.nanoTime()
                 if (nextPing == 0L || now - nextPing >= 0) {
                     sentPing = (now / 1_000).toULong()
-                    if (!session.connected && pin != null) {
-                        pairPacket.clear()
-                        GamepadWire.writePairing(sentPing, pin, pairPacket.array())
-                        link.send(pairPacket)
-                    } else {
-                        pingPacket.clear()
-                        GamepadWire.writePing(sentPing, pingPacket.array())
-                        link.send(pingPacket)
-                    }
+                    pingPacket.clear()
+                    GamepadWire.writePing(sentPing, pingPacket.array())
+                    link.send(pingPacket)
                     nextPing = now + PING_INTERVAL
                 }
                 for (index in 0 until 8) {
                     incoming.clear()
                     val length = link.receive(incoming)
                     if (length == 0) break
+                    if (length == SecureLink.WAITING_FOR_PC) {
+                        lastPong = now
+                        continue
+                    }
                     val bytes = incoming.array()
-                    when (val reply = GamepadWire.reply(bytes, length, sentPing)) {
-                        GamepadWire.Reply.ACCEPTED -> {
-                            lastPong = now
-                            if (!session.connected) {
-                                nextState = now
-                                session.connected = true
-                                showStatus(LinkStatus.CONNECTED)
+                    if (GamepadWire.isPong(bytes, length, sentPing)) {
+                        lastPong = now
+                        if (session.connected) continue
+                        if (link is SecureLink) {
+                            if (needsConfirmation) {
+                                if (session.confirmed != link.code || session.stopped) continue
+                                trust?.save(link.identity, link.id)
                             }
+                            report(session) { onCode(null); onTrusted(endpoint) }
                         }
-                        GamepadWire.Reply.WRONG_PIN, GamepadWire.Reply.BUSY -> {
-                            if (session.connected || pin == null) continue
-                            // A transport switch needs time for the previous sender's watchdog.
-                            if (reply == GamepadWire.Reply.BUSY && now - openedAt < HANDOFF_GRACE) continue
-                            showStatus(if (reply == GamepadWire.Reply.BUSY) LinkStatus.BUSY else LinkStatus.WRONG_PIN)
-                            return
-                        }
-                        null -> {
-                            if (!session.connected) continue
-                            val motors = GamepadWire.readRumble(bytes, length) ?: continue
-                            lastRumble = now
-                            val strength = maxOf(motors.largeMotor, motors.smallMotor)
-                            if (rumble != strength) {
-                                rumble = strength
-                                report(session) { onRumble(strength) }
-                            }
+                        nextState = now
+                        session.connected = true
+                        report(session) { onStatus(LinkStatus.CONNECTED) }
+                    } else if (session.connected) {
+                        val motors = GamepadWire.readRumble(bytes, length) ?: continue
+                        lastRumble = now
+                        val strength = maxOf(motors.largeMotor, motors.smallMotor)
+                        if (rumble != strength) {
+                            rumble = strength
+                            report(session) { onRumble(strength) }
                         }
                     }
                 }
-                if (session.connected && now - lastPong >= REPLY_TIMEOUT) {
-                    session.connected = false
-                    session.edges.clear()
-                    rumble = 0
-                    report(session) { onRumble(0) }
-                    showStatus(LinkStatus.WAITING)
-                } else if (status == LinkStatus.CONNECTING && now - openedAt >= REPLY_TIMEOUT) {
-                    showStatus(LinkStatus.WAITING)
-                }
+                if (now - lastPong >= REPLY_TIMEOUT) throw IOException("Receiver timed out")
                 if (rumble > 0 && now - lastRumble >= RUMBLE_TIMEOUT) {
                     rumble = 0
                     report(session) { onRumble(0) }
@@ -225,7 +232,6 @@ internal class GamepadTransport(
     }
 }
 
-private const val HANDOFF_GRACE = 750_000_000L
 private const val STATE_INTERVAL = 5_000_000L
 private const val PING_INTERVAL = 250_000_000L
 private const val REPLY_TIMEOUT = 1_500_000_000L

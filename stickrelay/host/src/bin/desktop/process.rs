@@ -1,4 +1,4 @@
-use std::io::{self, BufRead, BufReader};
+use std::io::{self, BufRead, BufReader, Write};
 use std::os::windows::process::CommandExt;
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{self, Receiver};
@@ -9,8 +9,11 @@ use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
 
 pub enum Update {
     Ready {
-        pin: String,
         usb: bool,
+    },
+    Trust {
+        code: String,
+        ids: Vec<String>,
     },
     Status {
         watchdog: String,
@@ -77,6 +80,12 @@ impl ReceiverProcess {
         })
     }
 
+    pub fn command(&mut self, command: &str) {
+        if let Some(control) = &mut self.control {
+            let _ = writeln!(control, "{command}");
+        }
+    }
+
     pub fn stop(&mut self) {
         if self.stop_at.is_none() {
             self.stop_at = Some(Instant::now());
@@ -103,11 +112,20 @@ impl ReceiverProcess {
 }
 
 fn parse(line: &str) -> Option<Update> {
-    if let Some(info) = line.strip_prefix("READY\t") {
-        let (pin, usb) = info.split_once('\t')?;
+    if let Some(info) = line.strip_prefix("TRUST\t") {
+        let (code, ids) = info.split_once('\t')?;
+        return Some(Update::Trust {
+            code: code.into(),
+            ids: ids
+                .split(',')
+                .filter(|s| !s.is_empty())
+                .map(String::from)
+                .collect(),
+        });
+    }
+    if let Some(usb) = line.strip_prefix("READY\t") {
         return Some(Update::Ready {
-            pin: pin.to_owned(),
-            usb: usb == "true",
+            usb: usb.parse().ok()?,
         });
     }
     if let Some(error) = line.strip_prefix("ERROR\t") {
@@ -128,9 +146,10 @@ mod tests {
 
     #[test]
     fn receiver_messages_preserve_usb_state_and_empty_peers() {
-        assert!(
-            matches!(parse("READY\t123456\ttrue"), Some(Update::Ready {pin, usb:true}) if pin=="123456")
-        );
+        assert!(matches!(
+            parse("READY\ttrue"),
+            Some(Update::Ready { usb: true })
+        ));
         assert!(
             matches!(parse("STATUS\twaiting\t\t0\t3"), Some(Update::Status {peer,hz,drops,..}) if peer.is_empty() && hz=="0" && drops=="3")
         );

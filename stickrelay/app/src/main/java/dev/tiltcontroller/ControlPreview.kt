@@ -58,7 +58,7 @@ internal fun ControlPreviewIcon(control: Control, size: Dp, enabled: Boolean) {
             drawLine(accent, Offset(markerX, 0f), Offset(markerX, this.size.height), 1.8.dp.toPx())
             drawRoundRect(accent.copy(alpha = if (enabled) .65f else .35f), Offset.Zero, this.size, r, style = Stroke(1.2.dp.toPx()))
         }
-        InputKind.TILT -> Canvas(Modifier.size(size)) {
+        InputKind.TILT, InputKind.WHEEL -> Canvas(Modifier.size(size)) {
             val radius = this.size.minDimension * .42f
             val line = (this.size.minDimension * .11f).coerceAtLeast(1.6.dp.toPx())
             rotate(-16f) {

@@ -87,17 +87,29 @@ impl Desktop {
     }
 
     pub(super) fn wifi_action(&mut self) {
-        match self.connections.wifi.last.unwrap_or(Wifi::Unknown) {
-            Wifi::Public => self.open("ms-settings:network-status"),
+        let status = self.connections.wifi.last.unwrap_or(Wifi::Unknown);
+        match status {
             Wifi::Blocked => self.open("firewall.cpl"),
-            Wifi::Missing => {
-                let prompt = w!(
-                    "Allow StickRelay to receive UDP port 5555 from the local subnet on Private networks only? Windows will request administrator approval. Only use this on networks you trust."
-                );
+            Wifi::Public | Wifi::Device | Wifi::Missing => {
+                let (prompt, rule) = match status {
+                    Wifi::Public => {
+                        let Some((pc, phone)) = device_ips(&field(self.address), &field(self.android_ip)) else {
+                            show_error("Enter a different local IPv4 address from the Android PC screen. Use USB if either address is not private.");
+                            return;
+                        };
+                        (format!("Allow StickRelay UDP 5555 from {phone} to {pc} on Public Wi-Fi? Only use a trusted network. This persists until removed. IP addresses may be reassigned. Windows will ask for approval."),
+                        format!(r#"add rule name="{}" action=allow enable=yes localip={pc} remoteip={phone} profile=public interfacetype=wireless"#, setup::DEVICE_RULE))
+                    }
+                    Wifi::Device => (
+                        "Remove this receiver's StickRelay Public Wi-Fi device rule? Saved pairings will stay intact.".into(),
+                        format!(r#"delete rule name="{}" profile=public"#, setup::DEVICE_RULE)),
+                    _ => ("Allow StickRelay UDP 5555 from the local subnet on Private networks? Only allow this on trusted networks. Windows will ask for approval.".into(),
+                        r#"add rule name="StickRelay Wi-Fi (Private UDP 5555)" action=allow enable=yes remoteip=LocalSubnet profile=private"#.into()),
+                };
                 if unsafe {
                     MessageBoxW(
                         self.window,
-                        prompt,
+                        wide(&prompt).as_ptr(),
                         w!("Set up Wi-Fi"),
                         MB_YESNO | MB_DEFBUTTON2 | MB_ICONQUESTION,
                     )
@@ -129,7 +141,7 @@ impl Desktop {
                     String::from_utf16_lossy(&system[..len])
                 ));
                 let args = wide(&format!(
-                    r#"advfirewall firewall add rule name="StickRelay Wi-Fi (Private UDP 5555)" dir=in action=allow program="{}" protocol=UDP localport=5555 remoteip=LocalSubnet profile=private enable=yes"#,
+                    r#"advfirewall firewall {rule} dir=in program="{}" protocol=UDP localport=5555"#,
                     path.display()
                 ));
                 // Only elevate the system firewall utility with the fixed rule above.
@@ -147,11 +159,11 @@ impl Desktop {
                 {
                     set_text(
                         self.wifi_note,
-                        "Setup cancelled or denied. Choose Allow Wi-Fi to retry, or use USB.",
+                        "Setup cancelled or denied. Retry, or use USB.",
                     );
                     return;
                 }
-                set_text(self.wifi_note, "Checking the Private network rule…");
+                set_text(self.wifi_note, "Checking the firewall rule…");
                 enable(self.wifi, false);
             }
             _ => self.refresh_address(),
@@ -184,11 +196,22 @@ impl Desktop {
         {
             self.connections.wifi.due = now + Duration::from_secs(20);
             self.refresh_address();
+            unsafe {
+                ShowWindow(
+                    self.android_ip,
+                    if status == Wifi::Public {
+                        SW_SHOW
+                    } else {
+                        SW_HIDE
+                    },
+                );
+            }
             set_text(self.wifi_note, status.message());
             set_text(
                 self.wifi,
                 match status {
-                    Wifi::Public => "Network settings",
+                    Wifi::Public => "Allow device",
+                    Wifi::Device => "Remove rule",
                     Wifi::Blocked => "Firewall settings",
                     Wifi::Missing => "Allow Wi-Fi",
                     _ => "Check Wi-Fi",
@@ -229,4 +252,34 @@ impl Desktop {
         }
         enable(self.copy, address.is_ok());
     }
+}
+
+fn field(hwnd: windows_sys::Win32::Foundation::HWND) -> String {
+    let mut buffer = [0; 64];
+    let len = unsafe { GetWindowTextW(hwnd, buffer.as_mut_ptr(), buffer.len() as i32) };
+    String::from_utf16_lossy(&buffer[..len as usize])
+}
+
+// Only parsed, canonical, single IPv4 addresses reach the elevated firewall utility.
+fn device_ips(local: &str, remote: &str) -> Option<(Ipv4Addr, Ipv4Addr)> {
+    let pc = local.parse::<Ipv4Addr>().ok()?;
+    let phone = remote.trim().parse::<Ipv4Addr>().ok()?;
+    (pc.is_private() && phone.is_private() && pc != phone).then_some((pc, phone))
+}
+
+#[test]
+fn firewall_accepts_only_individual_private_addresses() {
+    let pc = "192.168.0.2";
+    for invalid in [
+        "",
+        pc,
+        "1.1.1.1",
+        "127.0.0.1",
+        "LocalSubnet",
+        "10.0.0.0/8",
+        "10.0.0.2 profile=any",
+    ] {
+        assert!(device_ips(pc, invalid).is_none());
+    }
+    assert!(device_ips(pc, "192.168.0.3").is_some());
 }

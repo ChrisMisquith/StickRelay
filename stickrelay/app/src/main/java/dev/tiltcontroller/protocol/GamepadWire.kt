@@ -8,7 +8,6 @@ internal object GamepadWire {
     const val STATE_SIZE = 16
     const val TIMESTAMP_SIZE = 10
     const val RUMBLE_SIZE = 4
-    const val PAIR_SIZE = TIMESTAMP_SIZE + 4
 
     private const val VERSION: Byte = 1
     private const val STATE: Byte = 0x01
@@ -16,12 +15,7 @@ internal object GamepadWire {
     private const val PONG: Byte = 0x03
     private const val RUMBLE: Byte = 0x04
 
-    private const val PAIR: Byte = 0x05
-    private const val WRONG_PIN: Byte = 0x06
     private const val DISCOVER: Byte = 0x07
-    private const val BUSY: Byte = 0x08
-
-    enum class Reply { ACCEPTED, WRONG_PIN, BUSY }
 
     data class Rumble(val largeMotor: Int, val smallMotor: Int)
 
@@ -79,12 +73,6 @@ internal object GamepadWire {
         writeHeader(DISCOVER, nonce, bytes)
     }
 
-    fun writePairing(nonce: ULong, pin: Int, bytes: ByteArray) {
-        require(bytes.size == PAIR_SIZE)
-        writeHeader(PAIR, nonce, bytes)
-        for (i in 0 until 4) bytes[TIMESTAMP_SIZE + i] = (pin ushr (8 * i)).toByte()
-    }
-
     private fun writeHeader(kind: Byte, nonce: ULong, bytes: ByteArray) {
         bytes[0] = kind
         bytes[1] = VERSION
@@ -92,17 +80,12 @@ internal object GamepadWire {
     }
 
     // Reject delayed replies without modifying the receive buffer or boxing a timestamp.
-    fun reply(bytes: ByteArray, length: Int, nonce: ULong): Reply? {
-        if (length != TIMESTAMP_SIZE || bytes.size < length || bytes[1] != VERSION) return null
+    fun isPong(bytes: ByteArray, length: Int, nonce: ULong): Boolean {
+        if (length != TIMESTAMP_SIZE || bytes.size < length || bytes[0] != PONG || bytes[1] != VERSION) return false
         for (i in 0 until 8) {
-            if (bytes[2 + i] != (nonce shr (8 * i)).toByte()) return null
+            if (bytes[2 + i] != (nonce shr (8 * i)).toByte()) return false
         }
-        return when (bytes[0]) {
-            PONG -> Reply.ACCEPTED
-            WRONG_PIN -> Reply.WRONG_PIN
-            BUSY -> Reply.BUSY
-            else -> null
-        }
+        return true
     }
 
     fun readRumble(bytes: ByteArray, length: Int = bytes.size): Rumble? {

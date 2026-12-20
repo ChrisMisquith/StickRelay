@@ -1,7 +1,7 @@
 <div align="center">
   <img src="./stickrelay/assets/banner.jpg" width="100%" alt="StickRelay — a phone with illuminated gamepad controls" />
   <h1><img src="./stickrelay/assets/icon.png" width="40" alt="" align="absmiddle" /> StickRelay</h1>
-  <p>Turn your Android phone or tablet into a customizable Xbox 360 gamepad for Windows over Wi-Fi or USB.</p>
+  <p>Turn your Android phone or tablet into a customizable Xbox 360 gamepad for Windows over encrypted Wi-Fi or USB.</p>
   <p>
     <img src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white" alt="Android 8.0+" />
     <img src="https://img.shields.io/badge/Windows-x64-0078D4" alt="Windows x64 build" />
@@ -10,22 +10,24 @@
     <a href="./LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0--only-167C65" alt="GPL-3.0-only" /></a>
   </p>
   <p>
-    <a href="https://github.com/ChrisMisquith/StickRelay/releases/download/stickrelay-v0.7.2/StickRelay-0.7.2.apk"><img src="https://img.shields.io/badge/Download-Android_APK-167C65?style=for-the-badge&logo=android&logoColor=white" alt="Download Android APK" /></a>
-    <a href="https://github.com/ChrisMisquith/StickRelay/releases/download/stickrelay-v0.7.1/StickRelay-0.7.1-windows-x64-setup.exe"><img src="https://img.shields.io/badge/Download-Windows_x64_Setup-315BB3?style=for-the-badge" alt="Download Windows x64 installer" /></a>
+    <a href="https://github.com/ChrisMisquith/StickRelay/releases/download/stickrelay-v0.8.0/StickRelay-0.8.0.apk"><img src="https://img.shields.io/badge/Download-Android_APK-167C65?style=for-the-badge&logo=android&logoColor=white" alt="Download Android APK" /></a>
+    <a href="https://github.com/ChrisMisquith/StickRelay/releases/download/stickrelay-v0.8.0/StickRelay-0.8.0-windows-x64-setup.exe"><img src="https://img.shields.io/badge/Download-Windows_x64_Setup-315BB3?style=for-the-badge" alt="Download Windows x64 installer" /></a>
   </p>
-  <p><a href="https://github.com/ChrisMisquith/StickRelay/releases/tag/stickrelay-v0.7.2">Android 0.7.2 release &amp; checksums</a> · <a href="#quick-start">Quick start</a> · <a href="#build-from-source">Build from source</a></p>
+  <p><a href="https://github.com/ChrisMisquith/StickRelay/releases/tag/stickrelay-v0.8.0">0.8.0 release &amp; checksums</a> · <a href="#quick-start">Quick start</a> · <a href="#build-from-source">Build from source</a></p>
 </div>
+
+> **Upgrading from 0.7.x?** Update both apps for Wi-Fi. Pair once by comparing codes on the two screens. USB still works across versions.
 
 ## Demo & screenshots
 
 <table>
   <tr>
-    <td width="50%" align="center"><a href="./stickrelay/assets/controller-ui.png"><img src="./stickrelay/assets/controller-ui.png" width="400" alt="Nothing Phone (2) gamepad showing 61 percent right trigger pressure" /></a><br /><strong>Analog throttle</strong> · RT at 61%</td>
-    <td width="50%" align="center"><a href="./stickrelay/assets/driving.png"><img src="./stickrelay/assets/driving.png" width="400" alt="Driving preset in the phone editor with steering buttons, brake and pedals" /></a><br /><strong>Driving preset</strong> · layout preview</td>
+    <td width="50%" align="center"><a href="./stickrelay/assets/driving.png"><img src="./stickrelay/assets/driving.png" width="400" alt="Galaxy Tab S9 running a driving layout with tilt switched off" /></a><br /><strong>360° touch wheel</strong></td>
+    <td width="50%" align="center"><a href="./stickrelay/assets/wheel.png"><img src="./stickrelay/assets/wheel.png" width="400" alt="Wheel editor showing 180°, 270° and 360° travel and LS or RS" /></a><br /><strong>Choose travel and steering stick</strong></td>
   </tr>
   <tr>
-    <td align="center"><a href="./stickrelay/assets/tablet-editor.png"><img src="./stickrelay/assets/tablet-editor.png" width="400" alt="Galaxy Tab S9 with the Add controls palette open beside the layout grid" /></a><br /><strong>Galaxy Tab S9</strong> · control palette</td>
-    <td align="center"><a href="./stickrelay/assets/receiver.png"><img src="./stickrelay/assets/receiver.png" width="246" alt="Windows receiver with its local address masked and the Start receiver button visible" /></a><br /><strong>Windows</strong> · receiver setup</td>
+    <td width="50%" align="center"><a href="./stickrelay/assets/tablet-editor.png"><img src="./stickrelay/assets/tablet-editor.png" width="400" alt="Add controls palette with tilt, wheel, slider and pedals" /></a><br /><strong>Build a layout</strong></td>
+    <td width="50%" align="center"><a href="./stickrelay/assets/receiver.png"><img src="./stickrelay/assets/receiver.png" width="245" alt="StickRelay showing the Public Wi-Fi device setup and USB options with the PC address hidden" /></a><br /><strong>Windows receiver</strong></td>
   </tr>
 </table>
 
@@ -44,19 +46,24 @@ Keep a driving layout for **BeamNG.drive** and a separate gamepad for **Brawlhal
 Each snapshot includes the controls, positions, sizes, tilt target, response settings and vibration preferences. PC connection details stay separate.
 
 <details>
-<summary><strong>Feature gallery · resizing, triggers, tilt and vibration</strong></summary>
+<summary><strong>More screenshots · resizing, triggers, steering and vibration</strong></summary>
 
 <table>
   <tr>
     <td width="50%" align="center"><a href="./stickrelay/assets/resize-handles.png"><img src="./stickrelay/assets/resize-handles.png" width="400" alt="Selected RT with eight resize handles on a Galaxy Tab S9" /></a><br /><strong>Drag a corner or edge</strong></td>
-    <td width="50%" align="center"><a href="./stickrelay/assets/resize.png"><img src="./stickrelay/assets/resize.png" width="400" alt="Independent width and height sliders set to 160 and 153 percent with the ratio locked" /></a><br /><strong>Fine-tune size or lock the ratio</strong></td>
+    <td width="50%" align="center"><a href="./stickrelay/assets/resize.png"><img src="./stickrelay/assets/resize.png" width="400" alt="RT width and height sliders in Free mode" /></a><br /><strong>Fine-tune size or lock the ratio</strong></td>
   </tr>
   <tr>
     <td align="center"><a href="./stickrelay/assets/triggers.png"><img src="./stickrelay/assets/triggers.png" width="400" alt="RT deadzone, full-output threshold and highlight switch" /></a><br /><strong>Choose when RT reaches 100%</strong></td>
     <td align="center"><a href="./stickrelay/assets/tilt.png"><img src="./stickrelay/assets/tilt.png" width="400" alt="Tilt deadzone and steering angle with tap to recenter enabled" /></a><br /><strong>Set the steering angle</strong></td>
   </tr>
   <tr>
-    <td align="center" colspan="2"><a href="./stickrelay/assets/vibration.png"><img src="./stickrelay/assets/vibration.png" width="400" alt="Separate switches for LT, RT, tilt and game rumble with a pulse length slider" /></a><br /><strong>Choose which actions vibrate</strong></td>
+    <td width="50%" align="center"><a href="./stickrelay/assets/wheel-settings.png"><img src="./stickrelay/assets/wheel-settings.png" width="400" alt="Control settings with 270° travel and LS selected" /></a><br /><strong>Tune the steering wheel</strong></td>
+    <td align="center"><a href="./stickrelay/assets/vibration.png"><img src="./stickrelay/assets/vibration.png" width="400" alt="Separate switches for LT, RT, tilt and game rumble with a pulse length slider" /></a><br /><strong>Choose which actions vibrate</strong></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><a href="./stickrelay/assets/controller-ui.png"><img src="./stickrelay/assets/controller-ui.png" width="400" alt="Nothing Phone (2) showing RT at 61%" /></a><br /><strong>Analog throttle on a phone</strong></td>
+
   </tr>
 </table>
 
@@ -64,11 +71,11 @@ Each snapshot includes the controls, positions, sizes, tilt target, response set
 
 ## Key features
 
-- **Tune each input.** Set independent deadzones and full-output thresholds for both sticks and triggers. By default, the top 15% of trigger travel gives full pressure.
-- **Steer by tilt.** Calibrate at a comfortable angle and route steering to either stick. Touch that stick to take manual control until you release it.
-- **Save a layout per game.** Drag controls from the palette, switch between analog and digital triggers, and resize controls from 40% to 260% where space allows.
-- **Recover from a dropped connection.** The receiver rejects stale snapshots and releases every input after 200 ms without fresh state.
-- **Feel game feedback.** Forward Xbox rumble to the Android vibrator, with separate switches for game rumble, full LT, full RT and tilt calibration.
+- **Pair once.** Compare codes to trust a controller, reconnect automatically and revoke individual devices from Windows.
+- **Steer three ways.** Use tilt, a horizontal slider or a touch wheel with 180°, 270° or 360° travel. Each can steer either stick.
+- **Save a layout per game.** Move or resize controls, switch trigger types and save presets. Round controls stay round.
+- **Tune input and feedback.** Adjust stick and trigger deadzones, full pressure thresholds and vibration. The default trigger reaches full pressure at 85% travel.
+- **Recover from a dropped connection.** The receiver rejects stale snapshots and releases all inputs after 200 ms without a fresh state.
 
 ## How it works
 
@@ -76,7 +83,8 @@ Each snapshot includes the controls, positions, sizes, tilt target, response set
 flowchart TD
     A["Android touch and orientation sensors"] --> B["Kotlin controller state"]
     B --> C["16-byte input snapshot"]
-    C -->|"Wi-Fi · UDP 5555"| R["Rust receiver"]
+    C -->|"Paired Wi-Fi"| E["Noise XX session"]
+    E -->|"Encrypted UDP · 5555"| R["Rust receiver"]
     C -->|"USB · framed TCP via adb reverse"| U["Windows loopback bridge"]
     U -->|"Local UDP"| R
     R --> V["Validate sender, packet and sequence"]
@@ -84,31 +92,44 @@ flowchart TD
     W -->|"XInput"| G["Windows game"]
     G -.->|"Motor request"| W
     W -.->|"Rumble notification"| R
-    R -.->|"4-byte feedback over the active link"| H["Android vibration"]
+    R -.->|"Rumble over the active link"| H["Android vibration"]
 ```
 
 Android targets **200 snapshots per second** during streaming. That is a 5 ms send interval. End-to-end input latency also depends on the network, Windows and the game.
 
 ## Quick start
 
-1. **Windows 10/11 x64** — Run [StickRelay Setup](https://github.com/ChrisMisquith/StickRelay/releases/download/stickrelay-v0.7.1/StickRelay-0.7.1-windows-x64-setup.exe). It installs both programs for your Windows account and creates a Start menu shortcut. If the virtual controller driver is missing, leave **ViGEmBus** selected. Setup verifies the download and opens the driver's own wizard, which needs administrator approval. Open **StickRelay → Start receiver**.
-2. **Android 8.0+** — Install the [release-signed APK](https://github.com/ChrisMisquith/StickRelay/releases/download/stickrelay-v0.7.2/StickRelay-0.7.2.apk) and open **PC** in the gamepad toolbar. This installs separately from the older debug builds. If you have both, the release app is the one with version **0.7.2** in Android's App info.
-3. **Connect** — Choose one route below, then tap **Connect → Play**. One Android device controls the gamepad at a time.
-4. **Verify** — On Windows, select **Game Controllers → Xbox 360 Controller → Properties → Test**. Move a stick and press A. **Stop receiver** removes the virtual controller.
+1. Close any running receiver. Install [Windows x64 Setup](https://github.com/ChrisMisquith/StickRelay/releases/download/stickrelay-v0.8.0/StickRelay-0.8.0-windows-x64-setup.exe) on Windows 10 or 11. If ViGEmBus is missing, leave the driver option selected and approve its separate installer. Open **StickRelay → Start receiver**.
+2. Install the [signed Android APK](https://github.com/ChrisMisquith/StickRelay/releases/download/stickrelay-v0.8.0/StickRelay-0.8.0.apk) on Android 8 or newer. Open **PC** in the toolbar and choose a connection below.
+3. Connect using one of the methods below, then tap **Play**. To test input on Windows, open **Game Controllers → Xbox 360 Controller → Properties → Test**. One controller can play at a time.
 
-| Route | Windows | Android |
-| --- | --- | --- |
-| **Wi-Fi** | Join the same trusted network. Check the displayed address and six-digit PIN. Choose **Allow Wi-Fi** if offered on a trusted Private network. | Select **Wi-Fi**, pick the matching PC or enter its IPv4 address, then enter the current PIN. |
-| **USB** | Connect a data cable and click **Set up USB**. If prompted, extract [Android Platform Tools](https://developer.android.com/tools/releases/platform-tools) beside the app so it can find `platform-tools/adb.exe`. | Enable **Developer options → USB debugging**, authorize your own PC and select **USB** once Windows reports it ready. |
+### Wi-Fi
+
+Connect both devices to the same trusted network. Choose **Allow Wi-Fi** on Windows if prompted on a Private network. On Android, select your PC or enter the IPv4 address shown in Windows, then tap **Pair**.
+
+Click **Review pair** on Windows. Confirm on both screens **only if the codes match**. Android remembers one PC and reconnects when the app opens. **Disconnect** pauses automatic connection until you connect again.
+
+<details>
+<summary><strong>Public Wi-Fi, trusted controllers and unpairing</strong></summary>
+
+On trusted Wi-Fi classified as Public, **Allow device** accepts the Android IP shown under **PC → Wi-Fi**. This optional administrator-approved rule applies to the receiver on UDP 5555 and the two local IPv4 addresses. Enter the PC address manually if discovery fails. Use **Remove rule** if the addresses change. Forgetting a controller leaves the firewall rule in place. Explicit Windows blocks and networks that isolate clients can still prevent Wi-Fi connections. USB is available offline.
+
+In the running Windows receiver, choose **Controllers → Forget** for the ID shown on Android. On Android, use **PC → Wi-Fi → Forget PC** to clear the saved identity. To pair again after revocation, clear the old pairing on both sides.
+
+</details>
+
+### USB
+
+Connect a data cable, enable **Developer options → USB debugging** and authorize only your own PC. Click **Set up USB** on Windows. If prompted, extract [Android Platform Tools](https://developer.android.com/tools/releases/platform-tools) beside the app so it can find `platform-tools/adb.exe`. On Android, choose **PC → USB → Connect**.
 
 > [!IMPORTANT]
-> The Windows installer and app are unsigned. Windows may warn about an unknown publisher. Compare your download with the [release checksums](https://github.com/ChrisMisquith/StickRelay/releases/tag/stickrelay-v0.7.1) before running it. The Wi-Fi PIN helps prevent accidental connections. The PIN and input packets travel unencrypted, so use a trusted LAN. Only authorize USB debugging on a trusted PC.
+> The Android APK is release-signed. The Windows programs and installer are unsigned and may trigger an unknown publisher warning. Check the [SHA-256 checksums](https://github.com/ChrisMisquith/StickRelay/releases/tag/stickrelay-v0.8.0) before running them.
 
 <details>
 <summary><strong>Upgrades, portable Windows ZIP and uninstall</strong></summary>
 
 - **Android** — The release ID is `dev.stickrelay.gamepad`. The older debug ID is `dev.tiltcontroller`. Layouts and presets are separate. Recreate any settings you want to keep before uninstalling the debug app. Future releases use the same release ID and signing key.
-- **Portable Windows** — Download the [ZIP](https://github.com/ChrisMisquith/StickRelay/releases/download/stickrelay-v0.7.1/StickRelay-0.7.1-windows-x64.zip), extract both executables together and open `stickrelay.exe`. You can keep an existing 0.7.0 receiver. Close it before launching a second copy.
+- **Portable Windows** — Download the [ZIP](https://github.com/ChrisMisquith/StickRelay/releases/download/stickrelay-v0.8.0/StickRelay-0.8.0-windows-x64.zip), extract both executables together and open `stickrelay.exe`. Use both executables from the same ZIP.
 - **Driver** — Setup checks for the ViGEmBus service and driver file. [ViGEmBus 1.22.0](https://github.com/nefarius/ViGEmBus/releases/tag/v1.22.0) is a separate, archived dependency. If installation was skipped or interrupted, rerun setup or install the driver manually. The optional Wi-Fi firewall rule depends on the receiver path. Use **Check Wi-Fi** again if you moved from the ZIP.
 - **Uninstall** — Close StickRelay and remove it from Windows **Settings → Apps**. The shared driver stays installed for other applications.
 
@@ -143,13 +164,15 @@ For release builds, see [signing and packaging](./stickrelay/tools/RELEASING.md)
 <details>
 <summary><strong>Control settings and layout presets</strong></summary>
 
-Open **Edit layout → Add controls → More** for **Xbox default** and **Driving layout**. Move the dock if it covers a control. Use **Size** for separate width and height sliders or select **Lock ratio**. The editor checks for overlaps.
+Choose **Edit layout → Add controls → More → Wheel**. Select the wheel in **Edit layout** and choose **180°**, **270°** (default) or **360°** of total travel. The wheel, tilt and steering slider each have a **Steers** selector in the editor and control settings. Choose **LS** (default) or **RS** for each, then tap **Done**. Drag around the rim and release to center. **Tilt** has a separate **ON/OFF** switch.
+
+Open **Edit layout → Add controls → More** for **Xbox default** and **Driving layout**. Move the dock if it covers a control. Under **Size**, sticks, the wheel, the D-pad and A/B/X/Y use one slider to keep their proportions. For other controls, choose **Free** to adjust width and height separately or **Locked** to keep their proportions. The editor checks for overlaps.
 
 | Control | Default response |
 | --- | --- |
 | Analog LT / RT | Neutral through 5% travel, full at 85%. Digital triggers are on/off. |
 | LS / RS | 8% radial deadzone, full at the edge. |
-| Tilt | 2° deadzone, full at 35°. Tap to calibrate or recenter, hold to turn off. Requires an orientation sensor. |
+| Tilt | 2° deadzone, full at 35°. Tap to calibrate or recenter. Use the adjacent switch to toggle tilt. Requires an orientation sensor. |
 
 **Control settings → Apply** updates the draft. Choose **Done** to save the layout and tuning together, or **Cancel** to discard the draft. Vibration strength depends on hardware support. The Share control has no dedicated Xbox 360 button bit.
 
@@ -161,15 +184,16 @@ Open **Edit layout → Add controls → More** for **Xbox default** and **Drivin
 - [Android input](./stickrelay/app/src/main/java/dev/tiltcontroller/ControllerState.kt) resolves manual stick input and tilt. The [sender](./stickrelay/app/src/main/java/dev/tiltcontroller/transport/GamepadTransport.kt) keeps the latest analog state and queues discrete changes to preserve short taps between periodic updates.
 - [Kotlin](./stickrelay/app/src/main/java/dev/tiltcontroller/protocol/GamepadWire.kt) and [Rust](./stickrelay/host/src/protocol.rs) share a little-endian binary format. Each input snapshot contains type and version, a wrapping 16-bit sequence number, a button mask, four signed stick axes and two trigger bytes.
 - The [USB bridge](./stickrelay/host/src/wired.rs) reads length-prefixed TCP messages and relays them locally to the same [receiver](./stickrelay/host/src/receiver.rs) used for Wi-Fi. Pings and stale input cannot reset the watchdog.
-- The [Win32 app](./stickrelay/host/src/bin/stickrelay.rs) starts the receiver as a child process. The standalone receiver defaults to loopback and runs without GUI PIN pairing.
+- The GUI Wi-Fi link uses Noise XX with X25519, ChaChaPoly and SHA-256. Windows protects the trusted key list with DPAPI. Android wraps its keys with Android Keystore. Discovery remains visible on the LAN. Only use the standalone command-line receiver on loopback or a trusted network.
+- The [Win32 app](./stickrelay/host/src/bin/stickrelay.rs) starts the receiver as a child process. The standalone receiver defaults to loopback and runs without GUI pairing.
 
 </details>
 
 <details>
 <summary><strong>Troubleshooting and a PC-only demo</strong></summary>
 
-- **No PC listed?** Try **Find PC** or enter the address manually. Guest networks can isolate devices. A receiver restart generates a new PIN.
-- **Firewall blocked?** Use **Check Wi-Fi**. The optional rule covers the receiver executable on private networks, local subnet, UDP 5555. Moving the executable can require a new rule. Review explicit blocks in Windows Firewall.
+- **No PC listed?** Try **Find PC** or enter the address manually. Guest networks can isolate devices. Make sure both devices are running 0.8.0.
+- **Firewall blocked?** Use **Check Wi-Fi**. The Private rule covers the local subnet on UDP 5555. The Public Wi-Fi rule is limited to a pair of local addresses. Moving the executable can require a new rule. Review explicit blocks in Windows Firewall.
 - **USB unavailable?** Check the data cable, debugging prompt and Platform Tools. Connect one USB device. Disable USB debugging when finished.
 - **No gamepad?** Check ViGEmBus and both Windows executables. Open `joy.cpl` to check input independently of the game.
 

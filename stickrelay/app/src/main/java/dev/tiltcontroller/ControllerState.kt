@@ -2,7 +2,7 @@ package dev.tiltcontroller
 
 import kotlin.math.sqrt
 
-internal enum class InputKind { BUTTON, TRIGGER, STICK, DPAD, TILT, STEERING }
+internal enum class InputKind { BUTTON, TRIGGER, STICK, DPAD, TILT, STEERING, WHEEL }
 
 internal enum class Control(val label: String, val kind: InputKind = InputKind.BUTTON) {
     A("A"), B("B"), X("X"), Y("Y"),
@@ -13,7 +13,7 @@ internal enum class Control(val label: String, val kind: InputKind = InputKind.B
     LT_BUTTON("LT"), RT_BUTTON("RT"),
     VIEW("View"), MENU("Menu"), GUIDE("Guide"), SHARE("Share"),
     TILT("Tilt steering", InputKind.TILT), STEERING("Steering slider", InputKind.STEERING),
-    LEFT("Left"), RIGHT("Right"), BRAKE("Brake");
+    LEFT("Left"), RIGHT("Right"), BRAKE("Brake"), WHEEL("Wheel", InputKind.WHEEL);
 
     val nameInMenu: String
         get() = when (this) {
@@ -66,6 +66,8 @@ internal data class ControllerState(
     val sensorReady: Boolean = false,
     val calibrated: Boolean = false,
     val tiltTarget: Control = Control.LS,
+    val wheelTarget: Control = Control.LS,
+    val sliderTarget: Control = Control.LS,
     val inputs: Map<Control, GamepadInput> = emptyMap(),
     val activeTouches: Set<Control> = emptySet(),
 ) {
@@ -81,8 +83,7 @@ internal data class ControllerState(
         (stick == Control.LS || stick == Control.RS) &&
             calibrated &&
             resolvedTiltTarget == stick &&
-            !isStickManuallyHeld(stick) &&
-            (stick != Control.LS || digitalSteerInput() == null && Control.STEERING !in inputs)
+            !isHeld(stick) && manualSteering(stick) == null
 
     fun withInput(control: Control, input: GamepadInput, touching: Boolean = false) = copy(
         inputs = if (input == Neutral) inputs - control else inputs + (control to input),
@@ -91,8 +92,7 @@ internal data class ControllerState(
 
     fun releaseAll() = copy(inputs = emptyMap(), activeTouches = emptySet())
 
-    private fun isStickManuallyHeld(stick: Control): Boolean =
-        stick in activeTouches || stick in inputs
+    private fun isHeld(control: Control) = control in activeTouches || control in inputs
 
     private fun digitalSteerInput(): GamepadInput? {
         val leftActive = Control.LEFT in inputs
@@ -102,12 +102,16 @@ internal data class ControllerState(
         return GamepadInput(x)
     }
 
+    private fun manualSteering(stick: Control): GamepadInput? {
+        if (stick == wheelTarget && isHeld(Control.WHEEL)) return inputs[Control.WHEEL] ?: Neutral
+        if (stick == Control.LS) digitalSteerInput()?.let { return it }
+        if (stick == sliderTarget && isHeld(Control.STEERING)) return inputs[Control.STEERING] ?: Neutral
+        return null
+    }
+
     private fun resolvedStick(stick: Control): GamepadInput {
-        if (isStickManuallyHeld(stick)) return inputs[stick] ?: Neutral
-        if (stick == Control.LS) {
-            digitalSteerInput()?.let { return it }
-            inputs[Control.STEERING]?.let { return it }
-        }
+        if (isHeld(stick)) return inputs[stick] ?: Neutral
+        manualSteering(stick)?.let { return it }
         if (calibrated && resolvedTiltTarget == stick) {
             return inputs[Control.TILT] ?: Neutral
         }

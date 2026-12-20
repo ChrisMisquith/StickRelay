@@ -3,7 +3,6 @@ package dev.tiltcontroller
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -58,7 +57,7 @@ private enum class PaletteTab(val label: String, val controls: List<Control>) {
     ),
     STICKS("Sticks", listOf(Control.DPAD, Control.LS, Control.RS, Control.LS_CLICK, Control.RS_CLICK)),
     TRIGGERS("Triggers", listOf(Control.LT_ANALOG, Control.RT_ANALOG, Control.LT_BUTTON, Control.RT_BUTTON)),
-    MORE("More", listOf(Control.TILT, Control.STEERING, Control.LEFT, Control.RIGHT, Control.BRAKE)),
+    MORE("More", listOf(Control.TILT, Control.WHEEL, Control.STEERING, Control.LEFT, Control.RIGHT, Control.BRAKE)),
 }
 
 @Composable
@@ -87,7 +86,7 @@ internal fun ControlPalette(
         Column(Modifier.fillMaxSize().padding(scale.panelPadding)) {
             PaletteHeader(scale, onClose)
             Spacer(Modifier.height(scale.itemSpacing))
-            PaletteTabBar(selected = tab, scale = scale, onSelect = { tab = it })
+            ChoiceStrip(PaletteTab.entries, tab, { it.label }, compact = true) { tab = it }
             Spacer(Modifier.height(scale.itemSpacing))
             Column(
                 Modifier.weight(1f).verticalScroll(rememberScrollState()),
@@ -167,44 +166,6 @@ private fun PaletteHeader(scale: EditorScale, onClose: () -> Unit) {
                 val stroke = 2.dp.toPx()
                 drawLine(Cockpit.onSurfaceVariant, Offset.Zero, Offset(size.width, size.height), stroke, StrokeCap.Round)
                 drawLine(Cockpit.onSurfaceVariant, Offset(size.width, 0f), Offset(0f, size.height), stroke, StrokeCap.Round)
-            }
-        }
-    }
-}
-
-@Composable
-private fun PaletteTabBar(selected: PaletteTab, scale: EditorScale, onSelect: (PaletteTab) -> Unit) {
-    val scrollIfNarrow = scale.menuWidth < 250.dp
-    Surface(
-        shape = RoundedCornerShape(scale.panelRadius * .6f),
-        color = Cockpit.surface,
-        border = BorderStroke(1.dp, Cockpit.outline.copy(alpha = .28f)),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        val rowModifier = Modifier.fillMaxWidth()
-            .then(if (scrollIfNarrow) Modifier.horizontalScroll(rememberScrollState()) else Modifier)
-            .padding(3.dp)
-        Row(rowModifier, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-            for (section in PaletteTab.entries) {
-                val isSelected = selected == section
-                Surface(
-                    onClick = { onSelect(section) },
-                    modifier = (if (scrollIfNarrow) Modifier else Modifier.weight(1f)).height(scale.chipHeight),
-                    shape = RoundedCornerShape(scale.panelRadius * .48f),
-                    color = if (isSelected) Mint.copy(alpha = .2f) else Color.Transparent,
-                    border = if (isSelected) BorderStroke(1.dp, Mint.copy(alpha = .7f)) else null,
-                ) {
-                    Box(Modifier.padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
-                        Text(
-                            section.label,
-                            fontSize = scale.captionSp,
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                            color = if (isSelected) Mint else Cockpit.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
             }
         }
     }

@@ -36,8 +36,8 @@ internal fun ControlLayout.resize(
     val base = sizeOf(control)
     val before = this[control] ?: base.default(control)
     val bounds = base.scaled(before).bounds(before)
-    val targetW = widthScale.coerceIn(MIN_CONTROL_SCALE, MAX_CONTROL_SCALE)
-    val targetH = heightScale.coerceIn(MIN_CONTROL_SCALE, MAX_CONTROL_SCALE)
+    val targetW = widthScale.coerceIn(control.minScale, MAX_CONTROL_SCALE)
+    val targetH = if (control.fixedRatio) targetW else heightScale.coerceIn(control.minScale, MAX_CONTROL_SCALE)
     val position = base.scaled(targetW, targetH)
         .atCenter(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2)
         .sized(targetW, targetH)
@@ -67,15 +67,15 @@ internal fun ControlLayout.resizeFromHandle(
     val rawW = startBounds.width + handle.dx * deltaX
     val rawH = startBounds.height + handle.dy * deltaY
 
-    val (targetW, targetH) = if (lockAspect) {
+    val (targetW, targetH) = if (control.fixedRatio || lockAspect) {
         lockedHandleScales(startPosition, startBounds, base, handle, rawW, rawH, availableW, availableH)
     } else {
         freeHandleScale(handle.dx, startPosition.widthScale, rawW, base.width, availableW) to
             freeHandleScale(handle.dy, startPosition.heightScale, rawH, base.height, availableH)
     }
 
-    val safeW = targetW.coerceIn(MIN_CONTROL_SCALE, MAX_CONTROL_SCALE)
-    val safeH = targetH.coerceIn(MIN_CONTROL_SCALE, MAX_CONTROL_SCALE)
+    val safeW = targetW.coerceIn(control.minScale, MAX_CONTROL_SCALE)
+    val safeH = targetH.coerceIn(control.minScale, MAX_CONTROL_SCALE)
     val finalSize = base.scaled(safeW, safeH)
     val newLeft = pinnedOrigin(handle.dx, startBounds.x, startBounds.width, finalSize.width, base.canvasWidth)
     val newTop = pinnedOrigin(handle.dy, startBounds.y, startBounds.height, finalSize.height, base.canvasHeight)

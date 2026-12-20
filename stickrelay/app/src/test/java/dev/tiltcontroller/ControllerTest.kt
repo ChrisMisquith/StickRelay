@@ -195,7 +195,7 @@ class ControllerTest {
         for ((width, height) in listOf(820f to 300f, 900f to 510f, 326f to 572f)) {
             fun size(control: Control) = controlSize(control, width, height, 1f)
             val tiltSize = size(Control.TILT)
-            assertTrue(tiltSize.width <= 70f && tiltSize.height <= 54f)
+            assertTrue(tiltSize.width == 112f && tiltSize.height == 48f)
             assertTrue("TILT overlaps XboxLayout at ${width}x$height", XboxLayout.canPlace(Control.TILT, tiltSize.default(Control.TILT), ::size))
 
             val withTilt = XboxLayout + (Control.TILT to null)
@@ -207,33 +207,33 @@ class ControllerTest {
     @Test
     fun `independent width and height resize persists and preserves older saved formats`() {
         fun size(control: Control) = controlSize(control, 900f, 500f, 1f)
-        val initial = mapOf(Control.A to size(Control.A).atCenter(450f, 250f))
-        val stretched = requireNotNull(initial.resize(Control.A, 1.8f, .7f, ::size))
-        val position = requireNotNull(stretched[Control.A])
+        val initial = mapOf(Control.LB to size(Control.LB).atCenter(450f, 250f))
+        val stretched = requireNotNull(initial.resize(Control.LB, 1.8f, .7f, ::size))
+        val position = requireNotNull(stretched[Control.LB])
         assertEquals(1.8f, position.widthScale, 0f)
         assertEquals(.7f, position.heightScale, 0f)
         assertFalse(position.isUniform)
 
-        val bounds = size(Control.A).scaled(position).bounds(position)
+        val bounds = size(Control.LB).scaled(position).bounds(position)
         assertEquals(450f, bounds.x + bounds.width / 2f, .01f)
         assertEquals(250f, bounds.y + bounds.height / 2f, .01f)
         assertEquals(stretched, decodeLayout(encodeLayout(stretched)))
 
-        assertEquals(ControlPosition(.2f, .3f, 1.4f, 1.4f), decodeLayout("A:0.2:0.3:1.4:9.9")[Control.A])
-        assertEquals(ControlPosition(.2f, .3f, .7f, .7f), decodeLayout("A:0.2:0.3:0.7")[Control.A])
-        assertEquals(ControlPosition(.2f, .3f, 1f, 1f), decodeLayout("A:0.2:0.3")[Control.A])
-        assertEquals("A:0.2:0.3:0.7", encodeLayout(mapOf(Control.A to ControlPosition(.2f, .3f, .7f))))
+        assertEquals(ControlPosition(.2f, .3f, 1.4f, 1.4f), decodeLayout("LB:0.2:0.3:1.4:9.9")[Control.LB])
+        assertEquals(ControlPosition(.2f, .3f, .7f, .7f), decodeLayout("LB:0.2:0.3:0.7")[Control.LB])
+        assertEquals(ControlPosition(.2f, .3f, 1f, 1f), decodeLayout("LB:0.2:0.3")[Control.LB])
+        assertEquals("LB:0.2:0.3:0.7", encodeLayout(mapOf(Control.LB to ControlPosition(.2f, .3f, .7f))))
     }
 
     @Test
     fun `handle resizing pins the opposite edge, honors aspect lock, and detects collisions`() {
         fun size(control: Control) = controlSize(control, 800f, 400f, 1f)
-        val base = size(Control.A)
+        val base = size(Control.LB)
         val start = base.atCenter(200f, 200f)
         val startBounds = base.scaled(start).bounds(start)
-        val layout = mapOf(Control.A to start)
+        val layout = mapOf(Control.LB to start)
 
-        val wider = requireNotNull(layout.resizeFromHandle(Control.A, start, ResizeHandle.RIGHT, 54f, 0f, lockAspect = false, sizeOf = ::size))
+        val wider = requireNotNull(layout.resizeFromHandle(Control.LB, start, ResizeHandle.RIGHT, 54f, 0f, lockAspect = false, sizeOf = ::size))
         assertTrue(wider.valid)
         val widerBounds = base.scaled(wider.position).bounds(wider.position)
         assertEquals(startBounds.x, widerBounds.x, .01f)
@@ -241,14 +241,14 @@ class ControllerTest {
         assertEquals(2f, wider.position.widthScale, .01f)
         assertEquals(1f, wider.position.heightScale, 0f)
 
-        val taller = requireNotNull(layout.resizeFromHandle(Control.A, start, ResizeHandle.TOP, 0f, -27f, lockAspect = false, sizeOf = ::size))
+        val taller = requireNotNull(layout.resizeFromHandle(Control.LB, start, ResizeHandle.TOP, 0f, -27f, lockAspect = false, sizeOf = ::size))
         assertTrue(taller.valid)
         val tallerBounds = base.scaled(taller.position).bounds(taller.position)
         assertEquals(startBounds.y + startBounds.height, tallerBounds.y + tallerBounds.height, .01f)
         assertEquals(startBounds.width, tallerBounds.width, .01f)
         assertEquals(1.5f, taller.position.heightScale, .01f)
 
-        val locked = requireNotNull(layout.resizeFromHandle(Control.A, start, ResizeHandle.BOTTOM_RIGHT, 27f, 5f, lockAspect = true, sizeOf = ::size))
+        val locked = requireNotNull(layout.resizeFromHandle(Control.LB, start, ResizeHandle.BOTTOM_RIGHT, 27f, 5f, lockAspect = true, sizeOf = ::size))
         assertTrue(locked.valid)
         assertEquals(locked.position.widthScale, locked.position.heightScale, .01f)
         val lockedBounds = base.scaled(locked.position).bounds(locked.position)
@@ -256,7 +256,7 @@ class ControllerTest {
         assertEquals(startBounds.y, lockedBounds.y, .01f)
 
         val blockedLayout = layout + (Control.B to size(Control.B).atCenter(275f, 200f))
-        val blocked = requireNotNull(blockedLayout.resizeFromHandle(Control.A, start, ResizeHandle.RIGHT, 40f, 0f, lockAspect = false, sizeOf = ::size))
+        val blocked = requireNotNull(blockedLayout.resizeFromHandle(Control.LB, start, ResizeHandle.RIGHT, 40f, 0f, lockAspect = false, sizeOf = ::size))
         assertFalse(blocked.valid)
 
         val (pw, ph) = proportionalSize(ControlPosition(.5f, .5f, 1.2f, .8f), requestedWidthScale = 2.6f)
@@ -269,9 +269,27 @@ class ControllerTest {
         fun size(control: Control) = controlSize(control, 800f, 400f, 1f)
         val start = ControlPosition(.5f, .5f, 1.6f, 1.6f)
         val neighbor = size(Control.B).atCenter(460f, 200f)
-        val layout = mapOf(Control.A to start, Control.B to neighbor)
-        val shrunk = requireNotNull(layout.resize(Control.A, 1f, 1.6f, ::size))
-        assertEquals(1f, requireNotNull(shrunk[Control.A]).widthScale, 0f)
-        assertEquals(1.6f, requireNotNull(shrunk[Control.A]).heightScale, 0f)
+        val layout = mapOf(Control.LB to start, Control.B to neighbor)
+        val shrunk = requireNotNull(layout.resize(Control.LB, 1f, 1.6f, ::size))
+        assertEquals(1f, requireNotNull(shrunk[Control.LB]).widthScale, 0f)
+        assertEquals(1.6f, requireNotNull(shrunk[Control.LB]).heightScale, 0f)
+    }
+
+    @Test
+    fun squareControlsStayUniformAcrossLoadingSlidersAndHandles() {
+        fun size(control: Control) = controlSize(control, 800f, 360f, 1f)
+        for (control in listOf(Control.LS, Control.RS, Control.WHEEL, Control.DPAD, Control.A, Control.B, Control.X, Control.Y)) {
+            val layout = decodeLayout("${control.name}:0.5:0.5:1.4:0.8")
+            val start = requireNotNull(layout[control])
+            assertEquals(ControlPosition(.5f, .5f, .8f), start)
+            val resized = layout.resize(control, 1.2f, .8f, ::size)!!
+            assertEquals(1.2f, resized[control]!!.heightScale)
+            for (handle in ResizeHandle.entries) {
+                val result = layout.resizeFromHandle(control, start, handle, 20f, 10f, false, ::size)!!
+                assertTrue(result.position.isUniform)
+            }
+            val large = size(control).scaled(MAX_CONTROL_SCALE)
+            assertEquals(large.width, large.height)
+        }
     }
 }

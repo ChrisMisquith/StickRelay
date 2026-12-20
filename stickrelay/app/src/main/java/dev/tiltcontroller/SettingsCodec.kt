@@ -4,6 +4,7 @@ package dev.tiltcontroller
 internal fun encodeSettings(settings: ControlSettings) = with(settings) {
     fun Response.encode() = "$deadZone,$fullAt"
     listOf(
+        "wheel=$wheelDegrees", "wheelTarget=$wheelTarget", "sliderTarget=$sliderTarget",
         "lt=${lt.encode()}", "rt=${rt.encode()}", "ls=${ls.encode()}", "rs=${rs.encode()}",
         "tilt=${tilt.encode()}", "tap=$tapToCenter", "highlight=$highlightFull",
         "ltPulse=$ltPulse", "rtPulse=$rtPulse", "tiltPulse=$tiltPulse", "rumble=$gameRumble",
@@ -25,6 +26,9 @@ internal fun decodeSettings(raw: String?): ControlSettings {
         return Response(dead, full)
     }
     return ControlSettings(
+        wheelDegrees = values["wheel"]?.toIntOrNull()?.takeIf { it in WheelAngles } ?: defaults.wheelDegrees,
+        wheelTarget = if (values["wheelTarget"] == "RS") Control.RS else Control.LS,
+        sliderTarget = if (values["sliderTarget"] == "RS") Control.RS else Control.LS,
         lt = response("lt", defaults.lt), rt = response("rt", defaults.rt),
         ls = response("ls", defaults.ls), rs = response("rs", defaults.rs),
         tilt = response("tilt", defaults.tilt, tilt = true),

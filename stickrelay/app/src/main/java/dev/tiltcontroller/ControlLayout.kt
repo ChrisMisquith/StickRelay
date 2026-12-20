@@ -8,6 +8,10 @@ internal const val MIN_CONTROL_SCALE = 0.40f
 internal const val MAX_CONTROL_SCALE = 2.60f
 internal const val CONTROL_SCALE_STEP = 0.05f
 internal const val SCALE_EPSILON = 0.001f
+internal val FaceButtons = setOf(Control.A, Control.B, Control.X, Control.Y)
+internal val Control.circular get() = kind == InputKind.STICK || this == Control.WHEEL || this in FaceButtons
+internal val Control.fixedRatio get() = circular || this == Control.DPAD
+internal val Control.minScale get() = if (this == Control.TILT) 1f else MIN_CONTROL_SCALE
 private const val DPAD_FOOTPRINT = 0.76f
 
 internal data class ControlPosition(
@@ -41,6 +45,7 @@ internal data class ControlSize(
     val height: Float,
     val canvasWidth: Float,
     val canvasHeight: Float,
+    val fixedRatio: Boolean = false,
 ) {
     private val horizontalTravel get() = (canvasWidth - width).coerceAtLeast(0f)
     private val verticalTravel get() = (canvasHeight - height).coerceAtLeast(0f)
@@ -58,10 +63,12 @@ internal data class ControlSize(
         return scaled(w, h).atCenter(x, y).sized(w, h)
     }
 
-    fun scaled(widthScale: Float, heightScale: Float = widthScale): ControlSize = copy(
-        width = (width * widthScale).coerceAtMost(canvasWidth),
-        height = (height * heightScale).coerceAtMost(canvasHeight),
-    )
+    fun scaled(widthScale: Float, heightScale: Float = widthScale): ControlSize {
+        val w = (width * widthScale).coerceAtMost(canvasWidth)
+        val h = (height * heightScale).coerceAtMost(canvasHeight)
+        return if (fixedRatio) copy(width = minOf(w, h), height = minOf(w, h))
+        else copy(width = w, height = h)
+    }
 
     fun scaled(position: ControlPosition?): ControlSize =
         if (position == null) this else scaled(position.widthScale, position.heightScale)
@@ -105,6 +112,7 @@ private fun defaultCenter(control: Control): ControlPosition = when (control) {
     Control.B -> ControlPosition(.96f, .59f)
     Control.A -> ControlPosition(.88f, .79f)
     Control.TILT -> ControlPosition(.50f, .60f)
+    Control.WHEEL -> ControlPosition(.25f, .55f)
     Control.STEERING -> ControlPosition(.22f, .55f)
     Control.LEFT -> ControlPosition(.08f, .58f)
     Control.RIGHT -> ControlPosition(.22f, .58f)
@@ -116,12 +124,13 @@ private val WideButtons = setOf(Control.MENU, Control.VIEW, Control.SHARE, Contr
 internal fun controlSize(control: Control, width: Float, height: Float, density: Float): ControlSize {
     val dp = when (control.kind) {
         InputKind.STICK, InputKind.DPAD -> minOf(104f * density, width * .15f, height * .35f)
-        InputKind.BUTTON, InputKind.TILT -> minOf(54f * density, width * .086f, height * .16f)
+        InputKind.BUTTON -> minOf(54f * density, width * .086f, height * .16f)
         else -> 0f
     }
     val wideButtonWidth = minOf(70f * density, width * .105f)
     val size = when (control.kind) {
-        InputKind.TILT -> wideButtonWidth to dp
+        InputKind.TILT -> 112f * density to 48f * density
+        InputKind.WHEEL -> minOf(184f * density, height * .53f, width * .32f).let { it to it }
         InputKind.DPAD -> (dp * DPAD_FOOTPRINT).let { it to it }
         InputKind.STEERING -> minOf(198f * density, width * .30f) to minOf(84f * density, height * .36f)
         InputKind.TRIGGER -> minOf(67f * density, width * .13f) to minOf(105f * density, height * .28f)
@@ -130,7 +139,7 @@ internal fun controlSize(control: Control, width: Float, height: Float, density:
         } else dp to dp
         else -> dp to dp
     }
-    return ControlSize(size.first, size.second, width, height)
+    return ControlSize(size.first, size.second, width, height, control.fixedRatio)
 }
 
 internal fun ControlLayout.canPlace(

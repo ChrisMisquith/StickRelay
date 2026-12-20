@@ -3,22 +3,7 @@ const STATE: u8 = 0x01;
 const PING: u8 = 0x02;
 const PONG: u8 = 0x03;
 const RUMBLE: u8 = 0x04;
-const PAIR: u8 = 0x05;
 const DISCOVER: u8 = 0x07;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[repr(u8)]
-pub enum PairReply {
-    Accepted = PONG,
-    WrongPin = 0x06,
-    Busy = 0x08,
-}
-
-impl PairReply {
-    pub fn encode(self, nonce: u64) -> [u8; TIMESTAMP_LEN] {
-        encode_timestamp(self as u8, nonce)
-    }
-}
 
 pub const STATE_LEN: usize = 16;
 pub const TIMESTAMP_LEN: usize = 10;
@@ -69,7 +54,6 @@ impl Rumble {
 pub enum Packet {
     State(ControllerState),
     Discover(u64),
-    Pair { nonce: u64, pin: u32 },
     Ping(u64),
     Pong(u64),
     Rumble(Rumble),
@@ -90,10 +74,6 @@ impl Packet {
                     rt: data[13],
                 }))
             }
-            [PAIR, VERSION, data @ ..] if data.len() == 12 => Some(Self::Pair {
-                nonce: u64::from_le_bytes(data[..8].try_into().ok()?),
-                pin: u32::from_le_bytes(data[8..].try_into().ok()?),
-            }),
             [kind @ (PING | PONG | DISCOVER), VERSION, data @ ..] => {
                 let value = u64::from_le_bytes(data.try_into().ok()?);
                 Some(match *kind {
@@ -175,26 +155,11 @@ mod tests {
     }
 
     #[test]
-    fn pairing_and_discovery_match_android_bytes() {
-        let bytes = [5, 1, 1, 0, 0, 0, 0, 0, 0, 0, 64, 226, 1, 0];
-        assert_eq!(
-            Packet::decode(&bytes),
-            Some(Packet::Pair {
-                nonce: 1,
-                pin: 123456
-            })
-        );
-        assert_eq!(Packet::decode(&bytes[..13]), None);
+    fn discovery_matches_android_bytes() {
         assert_eq!(
             Packet::decode(&[7, 1, 1, 0, 0, 0, 0, 0, 0, 0]),
             Some(Packet::Discover(1))
         );
-        assert_eq!(PairReply::Accepted.encode(1), encode_pong(1));
-        assert_eq!(
-            PairReply::WrongPin.encode(1),
-            [6, 1, 1, 0, 0, 0, 0, 0, 0, 0]
-        );
-        assert_eq!(PairReply::Busy.encode(1), [8, 1, 1, 0, 0, 0, 0, 0, 0, 0]);
     }
 
     #[test]
