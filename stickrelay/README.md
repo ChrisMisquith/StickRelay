@@ -14,4 +14,4 @@ Follow the [installation and pairing guide](../README.md#quick-start). Setup off
 
 Open this folder in Android Studio for the [Android app](./app/). The [Windows receiver](./host/) builds separately with Cargo. Run the [build commands](../README.md#build-from-source) from the repository root.
 
-[Game presets](../README.md#game-presets) · [Screenshots](../README.md#demo--screenshots) · [Architecture](../README.md#how-it-works) · [MIT License](../LICENSE)
+[Game presets](../README.md#game-presets) · [Screenshots](../README.md#demo--screenshots) · [Architecture](../README.md#how-it-works) · [GPL-3.0-only](../LICENSE)

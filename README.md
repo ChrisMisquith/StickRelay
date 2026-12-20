@@ -7,7 +7,7 @@
     <img src="https://img.shields.io/badge/Windows-x64-0078D4" alt="Windows x64 build" />
     <img src="https://img.shields.io/badge/Kotlin-Compose-7F52FF?logo=kotlin&logoColor=white" alt="Kotlin and Jetpack Compose" />
     <img src="https://img.shields.io/badge/Rust-1.88%2B-D18B66?logo=rust&logoColor=white" alt="Rust 1.88+" />
-    <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-167C65" alt="MIT License" /></a>
+    <a href="./LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0--only-167C65" alt="GPL-3.0-only" /></a>
   </p>
   <p>
     <a href="https://github.com/ChrisMisquith/StickRelay/releases/download/stickrelay-v0.7.1/StickRelay-0.7.1.apk"><img src="https://img.shields.io/badge/Download-Android_APK-167C65?style=for-the-badge&logo=android&logoColor=white" alt="Download Android APK" /></a>
@@ -185,4 +185,6 @@ Watch the stick sweeps, trigger ramps and button presses. The controller should 
 
 ## License
 
-StickRelay is available under the [MIT License](./LICENSE). Third-party libraries and drivers retain their own licenses.
+Copyright © 2026 Chris Misquith. StickRelay is licensed under the [GNU General Public License, version 3 only](./LICENSE) (`GPL-3.0-only`).
+
+[License for the v0.7.1 downloads](https://github.com/ChrisMisquith/StickRelay/blob/stickrelay-v0.7.1/LICENSE)

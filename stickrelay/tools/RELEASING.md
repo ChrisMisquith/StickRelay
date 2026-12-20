@@ -2,6 +2,10 @@
 
 Run the following in PowerShell from the `stickrelay` project directory. Bump Android's version code and version name and the installer version before each new release.
 
+## License and source
+
+For releases after 0.7.1, include the [GPLv3 license](../../LICENSE) and identify StickRelay as `GPL-3.0-only`. Provide the complete corresponding source alongside the downloads, including the build and installation scripts and any required dependency sources. Link to the exact source version from the release page and retain the applicable third-party notices. The Windows installer already copies the root license.
+
 ## Android
 
 Install JDK 25, Android SDK Platform 37 and Build Tools 36.0.0. Set `JAVA_HOME` and `ANDROID_HOME`.
