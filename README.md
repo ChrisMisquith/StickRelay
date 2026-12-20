@@ -185,6 +185,4 @@ Watch the stick sweeps, trigger ramps and button presses. The controller should 
 
 ## License
 
-Copyright © 2026 Chris Misquith. StickRelay is licensed under the [GNU General Public License, version 3 only](./LICENSE) (`GPL-3.0-only`).
-
-[License for the v0.7.1 downloads](https://github.com/ChrisMisquith/StickRelay/blob/stickrelay-v0.7.1/LICENSE)
+Copyright © 2026 Chris Misquith. The current StickRelay source is licensed under the [GNU General Public License, version 3 only](./LICENSE) (`GPL-3.0-only`).
