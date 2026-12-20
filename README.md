@@ -10,10 +10,10 @@
     <a href="./LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0--only-167C65" alt="GPL-3.0-only" /></a>
   </p>
   <p>
-    <a href="https://github.com/ChrisMisquith/StickRelay/releases/download/stickrelay-v0.7.1/StickRelay-0.7.1.apk"><img src="https://img.shields.io/badge/Download-Android_APK-167C65?style=for-the-badge&logo=android&logoColor=white" alt="Download Android APK" /></a>
+    <a href="https://github.com/ChrisMisquith/StickRelay/releases/download/stickrelay-v0.7.2/StickRelay-0.7.2.apk"><img src="https://img.shields.io/badge/Download-Android_APK-167C65?style=for-the-badge&logo=android&logoColor=white" alt="Download Android APK" /></a>
     <a href="https://github.com/ChrisMisquith/StickRelay/releases/download/stickrelay-v0.7.1/StickRelay-0.7.1-windows-x64-setup.exe"><img src="https://img.shields.io/badge/Download-Windows_x64_Setup-315BB3?style=for-the-badge" alt="Download Windows x64 installer" /></a>
   </p>
-  <p><a href="https://github.com/ChrisMisquith/StickRelay/releases/tag/stickrelay-v0.7.1">0.7.1 release &amp; checksums</a> · <a href="#quick-start">Quick start</a> · <a href="#build-from-source">Build from source</a></p>
+  <p><a href="https://github.com/ChrisMisquith/StickRelay/releases/tag/stickrelay-v0.7.2">Android 0.7.2 release &amp; checksums</a> · <a href="#quick-start">Quick start</a> · <a href="#build-from-source">Build from source</a></p>
 </div>
 
 ## Demo & screenshots
@@ -92,7 +92,7 @@ Android targets **200 snapshots per second** during streaming. That is a 5 ms se
 ## Quick start
 
 1. **Windows 10/11 x64** — Run [StickRelay Setup](https://github.com/ChrisMisquith/StickRelay/releases/download/stickrelay-v0.7.1/StickRelay-0.7.1-windows-x64-setup.exe). It installs both programs for your Windows account and creates a Start menu shortcut. If the virtual controller driver is missing, leave **ViGEmBus** selected. Setup verifies the download and opens the driver's own wizard, which needs administrator approval. Open **StickRelay → Start receiver**.
-2. **Android 8.0+** — Install the [release-signed APK](https://github.com/ChrisMisquith/StickRelay/releases/download/stickrelay-v0.7.1/StickRelay-0.7.1.apk) and open **PC** in the gamepad toolbar. This installs separately from the older debug builds. If you have both, the release app is the one with version **0.7.1** in Android's App info.
+2. **Android 8.0+** — Install the [release-signed APK](https://github.com/ChrisMisquith/StickRelay/releases/download/stickrelay-v0.7.2/StickRelay-0.7.2.apk) and open **PC** in the gamepad toolbar. This installs separately from the older debug builds. If you have both, the release app is the one with version **0.7.2** in Android's App info.
 3. **Connect** — Choose one route below, then tap **Connect → Play**. One Android device controls the gamepad at a time.
 4. **Verify** — On Windows, select **Game Controllers → Xbox 360 Controller → Properties → Test**. Move a stick and press A. **Stop receiver** removes the virtual controller.
 

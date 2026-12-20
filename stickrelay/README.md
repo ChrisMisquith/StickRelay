@@ -4,7 +4,7 @@
 
 Turn an Android phone or tablet into a customizable Xbox 360 gamepad for Windows over Wi-Fi or USB.
 
-**[Download Android APK](https://github.com/ChrisMisquith/StickRelay/releases/download/stickrelay-v0.7.1/StickRelay-0.7.1.apk)** · **[Download Windows installer](https://github.com/ChrisMisquith/StickRelay/releases/download/stickrelay-v0.7.1/StickRelay-0.7.1-windows-x64-setup.exe)** · [Release notes and checksums](https://github.com/ChrisMisquith/StickRelay/releases/tag/stickrelay-v0.7.1)
+**[Download Android APK](https://github.com/ChrisMisquith/StickRelay/releases/download/stickrelay-v0.7.2/StickRelay-0.7.2.apk)** · **[Download Windows installer](https://github.com/ChrisMisquith/StickRelay/releases/download/stickrelay-v0.7.1/StickRelay-0.7.1-windows-x64-setup.exe)** · [Android release notes and checksums](https://github.com/ChrisMisquith/StickRelay/releases/tag/stickrelay-v0.7.2) · [Windows checksums](https://github.com/ChrisMisquith/StickRelay/releases/tag/stickrelay-v0.7.1)
 
 ## Quick start
 
