@@ -2,17 +2,14 @@ package dev.tiltcontroller
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -21,7 +18,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -69,10 +65,6 @@ internal fun ResizeHandles(
             }
         }
     }
-    val startCallback by rememberUpdatedState(onStart)
-    val dragCallback by rememberUpdatedState(onDrag)
-    val endCallback by rememberUpdatedState(onEnd)
-    val cancelCallback by rememberUpdatedState(onCancel)
     val frameColor = if (activeDrag?.blocked == true) Cockpit.error else Mint
 
     SelectionFrameOverlay(
@@ -105,22 +97,17 @@ internal fun ResizeHandles(
         } else {
             handleHitBounds(bounds, handle, canvasWidth, canvasHeight, touchPx, outsetPx)
         }
-        val latestHitBounds by rememberUpdatedState(hitBounds)
         if (activeDrag == null || isActive) {
             Box(
                 Modifier.zIndex(if (isActive) 4f else 2f)
                     .place(hitBounds)
-                    .pointerInput(control, handle) {
-                        detectDragGestures(
-                            onDragStart = { startCallback(handle, latestHitBounds) },
-                            onDrag = { change, delta ->
-                                change.consume()
-                                dragCallback(delta)
-                            },
-                            onDragEnd = { endCallback() },
-                            onDragCancel = { cancelCallback() },
-                        )
-                    }
+                    .editorDrag(
+                        control, handle,
+                        onStart = { onStart(handle, hitBounds) },
+                        onDrag = onDrag,
+                        onEnd = onEnd,
+                        onCancel = onCancel,
+                    )
                     .semantics {
                         contentDescription = "Resize ${control.nameInMenu} ${handle.label}"
                     },

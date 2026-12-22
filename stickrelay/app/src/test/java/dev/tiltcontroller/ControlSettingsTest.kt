@@ -7,6 +7,15 @@ import org.junit.Test
 
 class ControlSettingsTest {
     @Test
+    fun `steering targets decode independently and unknown values default to LS`() {
+        val settings = decodeSettings("wheelTarget=RS;sliderTarget=invalid")
+        assertEquals(Control.RS, settings.wheelTarget)
+        assertEquals(Control.LS, settings.sliderTarget)
+        assertEquals(Control.LS, decodeStickTarget(null))
+        assertEquals(Control.LS, decodeStickTarget("LS"))
+    }
+
+    @Test
     fun `default pedal outputs follow travel from the bottom`() {
         for ((travel, expected) in listOf(0 to 0f, 5 to 0f, 25 to .25f, 45 to .5f, 65 to .75f, 85 to 1f, 100 to 1f)) {
             assertEquals(expected, pedalAt((100 - travel) / 100f), .00001f)

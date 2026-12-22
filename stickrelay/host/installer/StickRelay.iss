@@ -1,5 +1,5 @@
 ; Compile with Inno Setup 6.7+ after cargo build --release --locked --bins.
-#define Version "0.8.0"
+#define Version "0.8.1"
 #define DriverName "ViGEmBus_1.22.0_x64_x86_arm64.exe"
 #define DriverUrl "https://github.com/nefarius/ViGEmBus/releases/download/v1.22.0/" + DriverName
 #define DriverHash "89220a7865076b342892f98865f3499fb7c4cfd673159e89d352c360fd014c6a"

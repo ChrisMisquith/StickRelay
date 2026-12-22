@@ -121,7 +121,7 @@ internal fun PcConnectionDialog(
                 )
                 if (!wired) {
                     if (!connected && current != LinkStatus.VERIFY && !searching && port != null && searchedPort == port) {
-                        if (discovered.isEmpty() && address.isBlank()) Text("No PC found. Enter your PC's Wi-Fi address.")
+                        if (discovered.isEmpty() && address.isBlank()) Text("No PC found. Check Wi-Fi setup in StickRelay on Windows, then enter the PC address.")
                         discovered.forEach { found ->
                             TextButton(onClick = { address = found }) { Text(found) }
                         }
@@ -143,7 +143,7 @@ internal fun PcConnectionDialog(
                     LinkStatus.FAILED -> Text("Could not access the saved key. Forget the PC and pair again.")
                     LinkStatus.WAITING -> Text(
                         if (wired) "Check Set up USB on the PC. Retrying automatically."
-                        else "Retrying. Check the address and use the updated Windows receiver on the same Wi-Fi.",
+                        else "Retrying. Check the PC address and Wi-Fi network. On Windows, use Allow Wi-Fi, Allow device or Fix Wi-Fi if shown.",
                     )
                 }
                 if (canDisconnect) TextButton(onClick = onDisconnect) { Text("Disconnect") }

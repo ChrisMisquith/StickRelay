@@ -118,6 +118,21 @@ fn run_receiver(
         target,
         notifications,
     };
+    // ViGEm can start with off-center axes and ignore identical zero reports.
+    // Change one axis by its smallest step, then center it before announcing READY.
+    for lx in [1, 0] {
+        let state = ControllerState {
+            lx,
+            ..Default::default()
+        };
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(1);
+        while !pad.update(state)? {
+            if std::time::Instant::now() >= deadline {
+                return Err("Virtual controller did not become ready.".into());
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    }
     let udp_target = SocketAddr::new(
         if bind.is_unspecified() {
             if bind.is_ipv4() {

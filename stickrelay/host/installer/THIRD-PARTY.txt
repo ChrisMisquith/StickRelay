@@ -1,4 +1,4 @@
-StickRelay Windows 0.8.0 - third-party notices
+StickRelay Windows 0.8.1 - third-party notices
 
 aead-0.6.1, base16ct-1.0.0, base64ct-1.8.3, blake2-0.11.0, block-buffer-0.12.3, chacha20-0.10.2, chacha20poly1305-0.11.0, cipher-0.5.2, const-oid-0.10.3, cpubits-0.1.1, cpufeatures-0.3.2, crypto-bigint-0.7.12, crypto-common-0.2.2, der-0.8.3, digest-0.11.3, elliptic-curve-0.14.3, hkdf-0.13.0, hmac-0.13.0, hybrid-array-0.4.16, inout-0.2.6, p256-0.14.0, pkcs8-0.11.0, poly1305-0.9.1, primefield-0.14.0, primeorder-0.14.0, sec1-0.8.1, sha2-0.11.3, signature-3.0.0, spki-0.8.1, universal-hash-0.6.1, wnaf-0.14.1
 

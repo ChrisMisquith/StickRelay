@@ -2,7 +2,6 @@ package dev.tiltcontroller
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,14 +27,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.semantics.contentDescription
@@ -186,21 +183,13 @@ private fun PaletteTile(
 ) {
     val enabled = !placed && !unavailable
     var itemOrigin by remember { mutableStateOf(Offset.Zero) }
-    val startCallback by rememberUpdatedState(onStartDrag)
-    val dragCallback by rememberUpdatedState(onDrag)
-    val endCallback by rememberUpdatedState(onEndDrag)
-    val cancelCallback by rememberUpdatedState(onCancelDrag)
-    val gesture = if (enabled) Modifier.pointerInput(control) {
-        detectDragGestures(
-            onDragStart = { touch -> startCallback(itemOrigin, touch) },
-            onDrag = { change, delta ->
-                change.consume()
-                dragCallback(delta)
-            },
-            onDragEnd = { endCallback() },
-            onDragCancel = { cancelCallback() },
-        )
-    } else Modifier
+    val gesture = if (enabled) Modifier.editorDrag(
+        control,
+        onStart = { touch -> onStartDrag(itemOrigin, touch) },
+        onDrag = onDrag,
+        onEnd = onEndDrag,
+        onCancel = onCancelDrag,
+    ) else Modifier
     val label = when (control) {
         Control.LS_CLICK -> "L3 click"
         Control.RS_CLICK -> "R3 click"

@@ -1,6 +1,7 @@
 package dev.tiltcontroller
 
 import android.content.Context
+import androidx.core.content.edit
 import dev.tiltcontroller.transport.DEFAULT_PC_PORT
 import dev.tiltcontroller.transport.PcEndpoint
 
@@ -15,16 +16,14 @@ internal class ControllerPreferences(context: Context) {
 
     fun loadProfile() = ControllerProfile(
         layout = preferences.getString("gamepad.layout", null)?.let(::decodeLayout) ?: XboxLayout,
-        tiltTarget = if (preferences.getString("gamepad.tiltTarget", null) == Control.RS.name) Control.RS else Control.LS,
+        tiltTarget = decodeStickTarget(preferences.getString("gamepad.tiltTarget", null)),
         settings = decodeSettings(preferences.getString("controls.v1", null)),
     )
 
-    fun saveProfile(profile: ControllerProfile) {
-        preferences.edit()
-            .putString("gamepad.layout", encodeLayout(profile.layout))
-            .putString("gamepad.tiltTarget", profile.tiltTarget.name)
-            .putString("controls.v1", encodeSettings(profile.settings))
-            .apply()
+    fun saveProfile(profile: ControllerProfile) = preferences.edit {
+        putString("gamepad.layout", encodeLayout(profile.layout))
+        putString("gamepad.tiltTarget", profile.tiltTarget.name)
+        putString("controls.v1", encodeSettings(profile.settings))
     }
 
     fun loadPresets(): List<GamePreset> =
@@ -34,7 +33,7 @@ internal class ControllerPreferences(context: Context) {
 
     fun savePresets(presets: List<GamePreset>) {
         val records = presets.mapTo(mutableSetOf()) { it.encode() }
-        preferences.edit().putStringSet("gamepad.presets.v1", records).apply()
+        preferences.edit { putStringSet("gamepad.presets.v1", records) }
     }
 
     fun loadPc(): PcEndpoint = PcEndpoint(
@@ -43,12 +42,10 @@ internal class ControllerPreferences(context: Context) {
         preferences.getBoolean("pc.usb", false),
     )
 
-    fun savePc(endpoint: PcEndpoint) {
-        preferences.edit()
-            .putString("pc.address", endpoint.address)
-            .putInt("pc.port", endpoint.port)
-            .putBoolean("pc.usb", endpoint.wired)
-            .apply()
+    fun savePc(endpoint: PcEndpoint) = preferences.edit {
+        putString("pc.address", endpoint.address)
+        putInt("pc.port", endpoint.port)
+        putBoolean("pc.usb", endpoint.wired)
     }
 
     // Keep the previous driving configuration accessible as a preset after upgrading.

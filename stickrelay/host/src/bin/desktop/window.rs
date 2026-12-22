@@ -137,6 +137,17 @@ pub fn run() -> io::Result<()> {
     }
 }
 
+fn confirm(window: HWND, title: &str, message: &str) -> bool {
+    unsafe {
+        MessageBoxW(
+            window,
+            wide(message).as_ptr(),
+            wide(title).as_ptr(),
+            MB_YESNO | MB_DEFBUTTON2 | MB_ICONQUESTION,
+        ) == IDYES
+    }
+}
+
 pub fn show_error(error: &str) {
     let message = wide(error);
     unsafe { MessageBoxW(null_mut(), message.as_ptr(), w!("StickRelay"), MB_ICONERROR) };
@@ -398,14 +409,8 @@ impl Desktop {
         let Some(receiver) = &mut self.receiver else {
             return;
         };
-        let question = |message: &str| unsafe {
-            MessageBoxW(
-                self.window,
-                wide(message).as_ptr(),
-                w!("StickRelay • Wi-Fi controllers"),
-                MB_YESNO | MB_DEFBUTTON2 | MB_ICONQUESTION,
-            ) == IDYES
-        };
+        let question =
+            |message: &str| confirm(self.window, "StickRelay • Wi-Fi controllers", message);
         if !self.code.is_empty() {
             if question(&format!(
                 "Does Android show {}?\n\nOnly trust this device if both codes match.",

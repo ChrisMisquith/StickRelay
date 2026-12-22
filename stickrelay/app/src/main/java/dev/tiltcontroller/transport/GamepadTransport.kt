@@ -92,23 +92,7 @@ internal class GamepadTransport(
             var failures = 0
             while (!session.stopped) {
                 try {
-                    openPacketLink(endpoint).use { link ->
-                        if (endpoint.wired || trust == null) {
-                            stream(session, link)
-                        } else {
-                            val identity = try {
-                                trust.load()
-                            } catch (_: IOException) {
-                                throw PairingFailure(LinkStatus.FAILED)
-                            }
-                            negotiate(link, identity) { !session.stopped }.use { secure ->
-                                if (identity == null) {
-                                    report(session) { onCode(secure.code); onStatus(LinkStatus.VERIFY) }
-                                }
-                                stream(session, secure, endpoint, identity == null)
-                            }
-                        }
-                    }
+                    streamConnection(session, endpoint)
                     break
                 } catch (error: IOException) {
                     session.connected = false
@@ -131,6 +115,29 @@ internal class GamepadTransport(
         } finally {
             session.connected = false
             session.thread = null
+        }
+    }
+
+    private fun streamConnection(session: Session, endpoint: PcEndpoint) {
+        openPacketLink(endpoint).use { link ->
+            // USB uses the local bridge. Only loopback tests can omit the trust store.
+            if (endpoint.wired || trust == null) return stream(session, link)
+
+            val identity = try {
+                trust.load()
+            } catch (_: IOException) {
+                throw PairingFailure(LinkStatus.FAILED)
+            }
+            val needsConfirmation = identity == null
+            negotiate(link, identity) { !session.stopped }.use { secure ->
+                if (needsConfirmation) {
+                    report(session) {
+                        onCode(secure.code)
+                        onStatus(LinkStatus.VERIFY)
+                    }
+                }
+                stream(session, secure, endpoint, needsConfirmation)
+            }
         }
     }
 

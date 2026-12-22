@@ -1,4 +1,7 @@
-use super::{Desktop, enable, set_text, setup, show_error, wide};
+#[path = "repair.rs"]
+mod repair;
+use super::{Desktop, confirm, enable, set_text, setup, show_error, wide};
+use repair::Repair;
 use setup::{Usb, Wifi};
 use std::net::{Ipv4Addr, UdpSocket};
 use std::ptr::null;
@@ -48,6 +51,7 @@ impl<T: Copy + Send + 'static> Probe<T> {
 
 pub(super) struct Connections {
     wifi: Probe<Wifi>,
+    repair: Option<Repair>,
     usb: Probe<Usb>,
     usb_enabled: bool,
 }
@@ -56,6 +60,7 @@ impl Connections {
     pub(super) fn new() -> Self {
         Self {
             wifi: Probe::new(),
+            repair: None,
             usb: Probe::new(),
             usb_enabled: false,
         }
@@ -65,6 +70,22 @@ impl Connections {
         self.usb_enabled = false;
         self.usb = Probe::new();
     }
+}
+
+enum FirewallChange {
+    Rule(String),
+    Repair(Option<(Ipv4Addr, Ipv4Addr)>),
+}
+
+fn system_directory() -> Option<String> {
+    let mut buffer = [0u16; 512];
+    let len = unsafe {
+        windows_sys::Win32::System::SystemInformation::GetSystemDirectoryW(
+            buffer.as_mut_ptr(),
+            buffer.len() as u32,
+        )
+    } as usize;
+    (0 < len && len < buffer.len()).then(|| String::from_utf16_lossy(&buffer[..len]))
 }
 
 impl Desktop {
@@ -87,65 +108,92 @@ impl Desktop {
     }
 
     pub(super) fn wifi_action(&mut self) {
+        if self.connections.repair.is_some() {
+            return;
+        }
         let status = self.connections.wifi.last.unwrap_or(Wifi::Unknown);
-        match status {
-            Wifi::Blocked => self.open("firewall.cpl"),
-            Wifi::Public | Wifi::Device | Wifi::Missing => {
-                let (prompt, rule) = match status {
-                    Wifi::Public => {
-                        let Some((pc, phone)) = device_ips(&field(self.address), &field(self.android_ip)) else {
-                            show_error("Enter a different local IPv4 address from the Android PC screen. Use USB if either address is not private.");
-                            return;
-                        };
-                        (format!("Allow StickRelay UDP 5555 from {phone} to {pc} on Public Wi-Fi? Only use a trusted network. This persists until removed. IP addresses may be reassigned. Windows will ask for approval."),
-                        format!(r#"add rule name="{}" action=allow enable=yes localip={pc} remoteip={phone} profile=public interfacetype=wireless"#, setup::DEVICE_RULE))
-                    }
-                    Wifi::Device => (
-                        "Remove this receiver's StickRelay Public Wi-Fi device rule? Saved pairings will stay intact.".into(),
-                        format!(r#"delete rule name="{}" profile=public"#, setup::DEVICE_RULE)),
-                    _ => ("Allow StickRelay UDP 5555 from the local subnet on Private networks? Only allow this on trusted networks. Windows will ask for approval.".into(),
-                        r#"add rule name="StickRelay Wi-Fi (Private UDP 5555)" action=allow enable=yes remoteip=LocalSubnet profile=private"#.into()),
-                };
-                if unsafe {
-                    MessageBoxW(
-                        self.window,
-                        wide(&prompt).as_ptr(),
-                        w!("Set up Wi-Fi"),
-                        MB_YESNO | MB_DEFBUTTON2 | MB_ICONQUESTION,
-                    )
-                } != IDYES
-                {
-                    return;
-                }
-                let Ok(exe) = std::env::current_exe() else {
+        let (prompt, change) = match status {
+            Wifi::Blocked => {
+                self.open("firewall.cpl");
+                self.schedule_wifi_check();
+                return;
+            }
+            Wifi::Public | Wifi::Repairable => {
+                let Some((pc, phone)) = device_ips(&field(self.address), &field(self.android_ip)) else {
+                    show_error("Enter a different local IPv4 address from the Android PC screen. Use USB if either address is not private.");
                     return;
                 };
-                let path = exe.with_file_name("tilt-controller-host.exe");
-                if !path.is_file() {
-                    show_error("Keep both StickRelay executables together.");
-                    return;
-                }
-                let mut system = [0u16; 512];
-                let len = unsafe {
-                    windows_sys::Win32::System::SystemInformation::GetSystemDirectoryW(
-                        system.as_mut_ptr(),
-                        system.len() as u32,
+                let question = format!("Allow StickRelay from {phone} to {pc} on Public Wi-Fi (UDP 5555)?");
+                if status == Wifi::Repairable {
+                    (
+                        format!("{question}\n\nWindows will exclude {phone} from this receiver's automatic UDP block. Only continue on trusted Wi-Fi. Addresses can be reassigned. Use Remove rule to undo this change."),
+                        FirewallChange::Repair(Some((pc, phone))),
                     )
-                } as usize;
-                if len == 0 || len >= system.len() {
-                    show_error("Windows system folder unavailable.");
-                    return;
+                } else {
+                    (
+                        format!("{question}\n\nOnly use a trusted network. This persists until removed. IP addresses may be reassigned. Windows will ask for approval."),
+                        FirewallChange::Rule(format!(r#"add rule name="{}" action=allow enable=yes localip={pc} remoteip={phone} profile=public interfacetype=wireless"#, setup::DEVICE_RULE)),
+                    )
                 }
-                let netsh = wide(&format!(
-                    "{}\\netsh.exe",
-                    String::from_utf16_lossy(&system[..len])
-                ));
+            }
+            Wifi::Repaired => (
+                "Restore the original Windows UDP block and remove this device rule? Saved pairings will stay intact.".into(),
+                FirewallChange::Repair(None),
+            ),
+            Wifi::Device => (
+                "Remove this receiver's StickRelay Public Wi-Fi device rule? Saved pairings will stay intact.".into(),
+                FirewallChange::Rule(format!(r#"delete rule name="{}" profile=public"#, setup::DEVICE_RULE)),
+            ),
+            Wifi::Missing => (
+                "Allow StickRelay UDP 5555 from the local subnet on Private networks? Only allow this on trusted networks. Windows will ask for approval.".into(),
+                FirewallChange::Rule(r#"add rule name="StickRelay Wi-Fi (Private UDP 5555)" action=allow enable=yes remoteip=LocalSubnet profile=private"#.into()),
+            ),
+            _ => {
+                self.refresh_address();
+                self.schedule_wifi_check();
+                return;
+            }
+        };
+        if confirm(self.window, "Set up Wi-Fi", &prompt) {
+            self.apply_firewall_change(change);
+        }
+    }
+
+    fn schedule_wifi_check(&mut self) {
+        self.connections.wifi.due = Instant::now() + Duration::from_secs(2);
+    }
+
+    fn apply_firewall_change(&mut self, change: FirewallChange) {
+        let Ok(exe) = std::env::current_exe() else {
+            return;
+        };
+        let path = exe.with_file_name("tilt-controller-host.exe");
+        if !path.is_file() {
+            show_error("Keep both StickRelay executables together.");
+            return;
+        }
+        let Some(system) = system_directory() else {
+            show_error("Windows system folder unavailable.");
+            return;
+        };
+        const CANCELLED: &str = "Setup cancelled or denied. Retry, or use USB.";
+        match change {
+            FirewallChange::Repair(ips) => {
+                let Some(repair) = Repair::start(self.window, &system, &path, ips) else {
+                    set_text(self.wifi_note, CANCELLED);
+                    return;
+                };
+                self.connections.repair = Some(repair);
+                self.connections.wifi = Probe::new();
+                set_text(self.wifi_note, "Updating the StickRelay firewall rule…");
+            }
+            FirewallChange::Rule(rule) => {
+                let netsh = wide(&format!(r"{system}\netsh.exe"));
                 let args = wide(&format!(
                     r#"advfirewall firewall {rule} dir=in program="{}" protocol=UDP localport=5555"#,
                     path.display()
                 ));
-                // Only elevate the system firewall utility with the fixed rule above.
-                if unsafe {
+                let result = unsafe {
                     ShellExecuteW(
                         self.window,
                         w!("runas"),
@@ -154,21 +202,16 @@ impl Desktop {
                         null(),
                         SW_HIDE,
                     )
-                } as isize
-                    <= 32
-                {
-                    set_text(
-                        self.wifi_note,
-                        "Setup cancelled or denied. Retry, or use USB.",
-                    );
+                };
+                if result as isize <= 32 {
+                    set_text(self.wifi_note, CANCELLED);
                     return;
                 }
                 set_text(self.wifi_note, "Checking the firewall rule…");
-                enable(self.wifi, false);
+                self.schedule_wifi_check();
             }
-            _ => self.refresh_address(),
         }
-        self.connections.wifi.due = Instant::now() + Duration::from_secs(2);
+        enable(self.wifi, false);
     }
 
     pub(super) fn usb_action(&mut self) {
@@ -189,36 +232,7 @@ impl Desktop {
 
     pub(super) fn setup_tick(&mut self) {
         let now = Instant::now();
-        if let Some(status) = self
-            .connections
-            .wifi
-            .poll(now, setup::check_wifi, Wifi::Unknown)
-        {
-            self.connections.wifi.due = now + Duration::from_secs(20);
-            self.refresh_address();
-            unsafe {
-                ShowWindow(
-                    self.android_ip,
-                    if status == Wifi::Public {
-                        SW_SHOW
-                    } else {
-                        SW_HIDE
-                    },
-                );
-            }
-            set_text(self.wifi_note, status.message());
-            set_text(
-                self.wifi,
-                match status {
-                    Wifi::Public => "Allow device",
-                    Wifi::Device => "Remove rule",
-                    Wifi::Blocked => "Firewall settings",
-                    Wifi::Missing => "Allow Wi-Fi",
-                    _ => "Check Wi-Fi",
-                },
-            );
-            enable(self.wifi, true);
-        }
+        self.wifi_tick(now);
         if !self.connections.usb_enabled || self.stopping {
             return;
         }
@@ -237,6 +251,54 @@ impl Desktop {
                 },
             );
             enable(self.usb, true);
+        }
+    }
+
+    fn wifi_tick(&mut self, now: Instant) {
+        if let Some(repair) = &self.connections.repair {
+            let Some(code) = repair.result() else { return };
+            self.connections.repair = None;
+            if code != 0 {
+                show_error(match code {
+                    2 => {
+                        "No matching automatic block. Review the receiver's firewall rules or use USB."
+                    }
+                    3 => "Check that both addresses are on the same Public Wi-Fi and try again.",
+                    _ => "Windows could not update the firewall. Check the rules or use USB.",
+                });
+            }
+            self.connections.wifi.due = now;
+        }
+        if let Some(status) = self
+            .connections
+            .wifi
+            .poll(now, setup::check_wifi, Wifi::Unknown)
+        {
+            self.connections.wifi.due = now + Duration::from_secs(20);
+            self.refresh_address();
+            unsafe {
+                ShowWindow(
+                    self.android_ip,
+                    if matches!(status, Wifi::Public | Wifi::Repairable) {
+                        SW_SHOW
+                    } else {
+                        SW_HIDE
+                    },
+                );
+            }
+            set_text(self.wifi_note, status.message());
+            set_text(
+                self.wifi,
+                match status {
+                    Wifi::Public => "Allow device",
+                    Wifi::Repairable => "Fix Wi-Fi",
+                    Wifi::Device | Wifi::Repaired => "Remove rule",
+                    Wifi::Blocked => "Firewall settings",
+                    Wifi::Missing => "Allow Wi-Fi",
+                    _ => "Check Wi-Fi",
+                },
+            );
+            enable(self.wifi, true);
         }
     }
 

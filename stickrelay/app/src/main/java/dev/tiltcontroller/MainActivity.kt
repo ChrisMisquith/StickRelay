@@ -56,9 +56,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
             onCode = { pairingCode = it },
             onTrusted = {
                 controllerId = trust.id
-                savedPc = it
-                requestedPc = it
-                preferences.savePc(it)
+                rememberPc(it)
                 trust.resume = true
             },
             onRumble = { strength ->
@@ -112,12 +110,12 @@ class MainActivity : ComponentActivity(), SensorEventListener {
             if (it.wired) savedInstanceState?.getBoolean("gamepad.pcRequested") == true
             else controllerId != null && trust.resume
         }
-        state = ControllerState(sensorAvailable = rotationSensor != null, tiltTarget = saved.tiltTarget, wheelTarget = settings.wheelTarget, sliderTarget = settings.sliderTarget)
+        state = ControllerState(sensorAvailable = rotationSensor != null).withSavedTargets()
         draft = savedInstanceState?.getString("gamepad.draft")?.let { layout ->
             val target = savedInstanceState.getString("gamepad.tiltTarget") ?: saved.tiltTarget.name
             ControllerProfile(
                 layout = decodeLayout(layout),
-                tiltTarget = if (target == Control.RS.name) Control.RS else Control.LS,
+                tiltTarget = decodeStickTarget(target),
                 settings = savedInstanceState.getString("controls.draft")?.let(::decodeSettings) ?: settings,
             )
         }
@@ -140,15 +138,13 @@ class MainActivity : ComponentActivity(), SensorEventListener {
             connectionStatus = pcStatus,
             onConnection = {
                 showPcDialog = true
-                state = state.releaseAll()
-                syncRumble()
+                pauseControls()
             },
             onPresets = { showPresets = true },
             onSettings = { settingsControl = it ?: Control.RT_ANALOG },
             onEdit = {
                 draft = saved
-                state = state.releaseAll()
-                syncRumble()
+                pauseControls()
             },
             onChangeLayout = { draft = draft?.copy(layout = it) },
             onChangeProfile = { draft = it },
@@ -295,6 +291,11 @@ class MainActivity : ComponentActivity(), SensorEventListener {
 
     private val playing get() = draft == null && !showPcDialog
 
+    private fun pauseControls() {
+        state = state.releaseAll()
+        syncRumble()
+    }
+
     private fun publishInput() {
         transport.submit(if (playing) state else neutralState)
     }
@@ -311,10 +312,14 @@ class MainActivity : ComponentActivity(), SensorEventListener {
 
     private fun connectPc(endpoint: PcEndpoint) {
         trust.resume = !endpoint.wired && controllerId != null
+        rememberPc(endpoint)
+        transport.connect(endpoint)
+    }
+
+    private fun rememberPc(endpoint: PcEndpoint) {
         savedPc = endpoint
         requestedPc = endpoint
         preferences.savePc(endpoint)
-        transport.connect(endpoint)
     }
 
     private fun findPcs(port: Int) {
@@ -335,11 +340,17 @@ class MainActivity : ComponentActivity(), SensorEventListener {
         }, "controller-discovery").start()
     }
 
+    private fun ControllerState.withSavedTargets() = copy(
+        tiltTarget = saved.tiltTarget,
+        wheelTarget = settings.wheelTarget,
+        sliderTarget = settings.sliderTarget,
+    )
+
     private fun saveLayout() {
         saved = draft ?: return
         preferences.saveProfile(saved)
         draft = null
-        state = state.copy(tiltTarget = saved.tiltTarget, wheelTarget = settings.wheelTarget, sliderTarget = settings.sliderTarget)
+        state = state.withSavedTargets()
         syncRumble()
         updateSensor()
     }

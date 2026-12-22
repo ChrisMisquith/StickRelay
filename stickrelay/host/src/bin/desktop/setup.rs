@@ -16,6 +16,8 @@ pub enum Wifi {
     Managed,
     Missing,
     Blocked,
+    Repairable,
+    Repaired,
     Ready,
     Unknown,
 }
@@ -31,7 +33,13 @@ impl Wifi {
             }
             Self::Managed => "Managed network. Ask your administrator about UDP 5555 or use USB.",
             Self::Missing => {
-                "Private network. Allow Wi-Fi for StickRelay on your local subnet to connect."
+                "Private network. Click Allow Wi-Fi once to connect from your local subnet, or use USB."
+            }
+            Self::Repairable => {
+                "Enter the Android IP from PC → Wi-Fi below Fix Wi-Fi. Use only on trusted Wi-Fi."
+            }
+            Self::Repaired => {
+                "Device rule saved. Enter this PC address on Android. Remove the rule if either IP changes."
             }
             Self::Blocked => {
                 "Windows blocks this receiver. Review its inbound UDP rules in Firewall or use USB."
@@ -100,13 +108,19 @@ fn inspect() -> Result<Wifi> {
         } else {
             NET_FW_PROFILE2_PRIVATE
         };
+        let mut blocked = false;
         let mut status = if public { Wifi::Public } else { Wifi::Missing };
         loop {
             let mut value = [VARIANT::default()];
             let mut count = 0;
             rules.Next(&mut value, &mut count).ok()?;
             if count == 0 {
-                return Ok(status);
+                return Ok(match (blocked, status) {
+                    (_, Wifi::Repaired) => Wifi::Repaired,
+                    (true, Wifi::Public) => Wifi::Repairable,
+                    (true, _) => Wifi::Blocked,
+                    _ => status,
+                });
             }
             let rule: INetFwRule = IDispatch::try_from(&value[0])?.cast()?;
             if !rule
@@ -126,9 +140,14 @@ fn inspect() -> Result<Wifi> {
                 continue;
             }
             if rule.Action()? == NET_FW_ACTION_BLOCK {
-                return Ok(Wifi::Blocked);
+                blocked = true;
+                continue;
             }
-            if public && rule.Name()? == DEVICE_RULE {
+            if public && rule.Name()? == "StickRelay Wi-Fi (repaired device UDP 5555)" {
+                status = Wifi::Repaired;
+            } else if status == Wifi::Repaired {
+                continue;
+            } else if public && rule.Name()? == DEVICE_RULE {
                 status = Wifi::Device;
             } else if status != Wifi::Device {
                 status = Wifi::Ready;

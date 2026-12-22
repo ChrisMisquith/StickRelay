@@ -1,5 +1,8 @@
 package dev.tiltcontroller
 
+internal fun decodeStickTarget(name: String?): Control =
+    if (name == Control.RS.name) Control.RS else Control.LS
+
 // Also used for the unsaved editor draft when Android recreates the activity.
 internal fun encodeSettings(settings: ControlSettings) = with(settings) {
     fun Response.encode() = "$deadZone,$fullAt"
@@ -27,8 +30,8 @@ internal fun decodeSettings(raw: String?): ControlSettings {
     }
     return ControlSettings(
         wheelDegrees = values["wheel"]?.toIntOrNull()?.takeIf { it in WheelAngles } ?: defaults.wheelDegrees,
-        wheelTarget = if (values["wheelTarget"] == "RS") Control.RS else Control.LS,
-        sliderTarget = if (values["sliderTarget"] == "RS") Control.RS else Control.LS,
+        wheelTarget = decodeStickTarget(values["wheelTarget"]),
+        sliderTarget = decodeStickTarget(values["sliderTarget"]),
         lt = response("lt", defaults.lt), rt = response("rt", defaults.rt),
         ls = response("ls", defaults.ls), rs = response("rs", defaults.rs),
         tilt = response("tilt", defaults.tilt, tilt = true),

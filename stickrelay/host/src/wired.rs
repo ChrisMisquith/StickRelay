@@ -34,6 +34,13 @@ pub fn start(port: u16, target: SocketAddr, stop: Arc<AtomicBool>) -> io::Result
         })
 }
 
+fn retryable(error: &io::Error) -> bool {
+    matches!(
+        error.kind(),
+        io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted
+    )
+}
+
 fn bridge(mut stream: TcpStream, target: SocketAddr, stop: &AtomicBool) -> io::Result<()> {
     stream.set_nonblocking(true)?;
     stream.set_nodelay(true)?;
@@ -95,11 +102,7 @@ fn bridge(mut stream: TcpStream, target: SocketAddr, stop: &AtomicBool) -> io::R
                     ready = size + 1;
                 }
                 Ok(_) => {}
-                Err(error)
-                    if matches!(
-                        error.kind(),
-                        io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted
-                    ) => {}
+                Err(error) if retryable(&error) => {}
                 Err(error) => return Err(error),
             }
         }
@@ -110,11 +113,7 @@ fn bridge(mut stream: TcpStream, target: SocketAddr, stop: &AtomicBool) -> io::R
                     did_work = true;
                     sent += size;
                 }
-                Err(error)
-                    if matches!(
-                        error.kind(),
-                        io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted
-                    ) => {}
+                Err(error) if retryable(&error) => {}
                 Err(error) => return Err(error),
             }
         }

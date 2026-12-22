@@ -4,6 +4,7 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.AtomicFile
+import androidx.core.content.edit
 import java.io.File
 import java.security.KeyStore
 import javax.crypto.Cipher
@@ -20,7 +21,7 @@ internal class ControllerTrust(context: Context) {
     val id: String? get() = prefs.getString("id", null)
     var resume: Boolean
         get() = prefs.getBoolean("resume", false)
-        set(value) { prefs.edit().putBoolean("resume", value).apply() }
+        set(value) { prefs.edit { putBoolean("resume", value) } }
 
     private fun key(): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -54,11 +55,11 @@ internal class ControllerTrust(context: Context) {
             file.failWrite(stream)
             throw error
         }
-        prefs.edit().putString("id", id).apply()
+        prefs.edit { putString("id", id) }
     }
 
     @Synchronized fun forget() {
-        prefs.edit().clear().apply()
+        prefs.edit { clear() }
         file.delete()
     }
 
