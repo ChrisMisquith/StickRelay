@@ -29,6 +29,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 use process::{ReceiverProcess, Update};
 
+const SETUP: usize = 110;
 const DEVICES: usize = 108;
 const START: usize = 101;
 const COPY: usize = 102;
@@ -75,6 +76,16 @@ impl Drop for Font {
 }
 
 pub fn run() -> io::Result<()> {
+    use windows::Win32::System::WinRT::{RO_INIT_SINGLETHREADED, RoInitialize, RoUninitialize};
+    // NetworkInformation caches its factory across background checks. Keep WinRT
+    // alive between them, even when no worker thread is running.
+    unsafe { RoInitialize(RO_INIT_SINGLETHREADED) }.map_err(io::Error::other)?;
+    let result = run_window();
+    unsafe { RoUninitialize() };
+    result
+}
+
+fn run_window() -> io::Result<()> {
     unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_SYSTEM_AWARE) };
     let dpi = unsafe { GetDpiForSystem() }.max(96);
     let scale = |value: i32| (value * dpi as i32 + 48) / 96;
@@ -94,7 +105,7 @@ pub fn run() -> io::Result<()> {
     }
     unsafe {
         ShowWindow(window, SW_SHOWNORMAL);
-        SetFocus(app.toggle);
+        SetFocus(app.devices);
     }
 
     let mut message = MSG::default();
@@ -210,7 +221,12 @@ unsafe extern "system" fn window_proc(
     // The window procedure posts actions so UI changes happen outside reentrant Win32 callbacks.
     unsafe {
         match message {
-            WM_COMMAND if matches!(wparam, START | COPY | TEST | WIFI | USB | CHECK | DEVICES) => {
+            WM_COMMAND
+                if matches!(
+                    wparam,
+                    START | COPY | TEST | WIFI | USB | CHECK | DEVICES | SETUP
+                ) =>
+            {
                 PostMessageW(window, ACTION, wparam, 0);
                 0
             }
@@ -235,6 +251,11 @@ unsafe extern "system" fn window_proc(
 }
 
 struct Desktop {
+    setup_button: HWND,
+    setup_items: [HWND; 8],
+    setup_height: i32,
+    expanded: bool,
+    connected: bool,
     window: HWND,
     wifi: HWND,
     usb: HWND,
@@ -308,31 +329,31 @@ impl Desktop {
             w!("Receiver stopped"),
             0,
             0,
-            [24, 18, 446, 36],
+            [24, 18, 312, 36],
             title,
         )?;
         let detail = label(w!(""), [24, 58, 446, 55])?;
-        label(w!("PC address"), [24, 122, 270, 20])?;
-        label(w!("Wi-Fi trust"), [348, 122, 118, 20])?;
+        let setup_button = button(SETUP, w!("Hide setup"), [340, 18, 130, 34])?;
+        let caption = label(w!("PC address"), [24, 180, 270, 20])?;
         let address = control(
             w!("EDIT"),
             w!(""),
             WS_BORDER | WS_TABSTOP | ES_READONLY as u32,
             ADDRESS,
-            [24, 150, 181, 28],
+            [24, 207, 181, 30],
             body,
         )?;
-        let copy = button(COPY, w!("Copy address"), [214, 149, 110, 30])?;
-        let toggle = button(START, w!("Start receiver"), [24, 417, 148, 34])?;
-        let test = button(TEST, w!("Game Controllers"), [182, 417, 150, 34])?;
-        let devices = button(DEVICES, w!("Controllers"), [340, 149, 130, 30])?;
-        let wifi = button(WIFI, w!("Check Wi-Fi"), [24, 206, 136, 36])?;
+        let copy = button(COPY, w!("Copy address"), [214, 207, 115, 30])?;
+        let toggle = button(START, w!("Start receiver"), [24, 120, 148, 34])?;
+        let test = button(TEST, w!("Game Controllers"), [182, 120, 150, 34])?;
+        let devices = button(DEVICES, w!("Controllers"), [340, 120, 130, 34])?;
+        let wifi = button(WIFI, w!("Check Wi-Fi"), [24, 260, 136, 36])?;
         let android_ip = control(
             w!("EDIT"),
             w!(""),
             WS_BORDER | WS_TABSTOP,
             109,
-            [24, 249, 136, 28],
+            [24, 303, 136, 28],
             body,
         )?;
         unsafe {
@@ -340,12 +361,19 @@ impl Desktop {
         }
         let wifi_note = label(
             w!("Checking Windows network settings…"),
-            [177, 201, 293, 88],
+            [177, 258, 293, 88],
         )?;
-        let usb = button(USB, w!("Set up USB"), [24, 309, 136, 36])?;
-        let usb_note = label(w!(""), [177, 304, 293, 96])?;
-        button(CHECK, w!("Refresh"), [342, 417, 128, 34])?;
+        let usb = button(USB, w!("Check USB"), [24, 365, 136, 36])?;
+        let usb_note = label(w!(""), [177, 363, 293, 96])?;
+        let refresh = button(CHECK, w!("Refresh"), [340, 207, 130, 30])?;
         let mut app = Self {
+            setup_button,
+            setup_items: [
+                caption, address, copy, refresh, wifi, wifi_note, usb, usb_note,
+            ],
+            setup_height: scale(298),
+            expanded: true,
+            connected: false,
             window,
             devices,
             code: String::new(),
@@ -367,8 +395,8 @@ impl Desktop {
             stopping: false,
             closing: false,
         };
-        app.refresh_address();
         app.show_stopped();
+        app.start();
         Ok(app)
     }
 
@@ -385,6 +413,7 @@ impl Desktop {
                 SendMessageW(self.address, EM_SETSEL, 0, 0);
             },
             DEVICES => self.manage_trust(),
+            SETUP => self.show_setup(!self.expanded),
             CHECK => self.refresh_connections(),
             WIFI => self.wifi_action(),
             USB => self.usb_action(),
@@ -402,6 +431,47 @@ impl Desktop {
                 }
             }
             _ => {}
+        }
+    }
+
+    fn show_setup(&mut self, expanded: bool) {
+        if self.expanded == expanded {
+            return;
+        }
+        self.expanded = expanded;
+        set_text(
+            self.setup_button,
+            if expanded { "Hide setup" } else { "Show setup" },
+        );
+        // Hidden fields must also leave the keyboard tab order.
+        unsafe {
+            for item in self.setup_items {
+                ShowWindow(item, if expanded { SW_SHOW } else { SW_HIDE });
+            }
+            let mut rect = RECT::default();
+            GetWindowRect(self.window, &mut rect);
+            let delta = if expanded {
+                self.setup_height
+            } else {
+                -self.setup_height
+            };
+            SetWindowPos(
+                self.window,
+                null_mut(),
+                0,
+                0,
+                rect.right - rect.left,
+                rect.bottom - rect.top + delta,
+                SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE,
+            );
+        }
+        self.show_android_ip();
+    }
+
+    fn set_connected(&mut self, connected: bool) {
+        if self.connected != connected {
+            self.connected = connected;
+            self.show_setup(!connected);
         }
     }
 
@@ -426,7 +496,7 @@ impl Desktop {
             unsafe {
                 MessageBoxW(
                     self.window,
-                    w!("No trusted controllers. Choose PC → Wi-Fi → Pair on Android."),
+                    w!("No trusted controllers. Choose PC → Pair via Wi-Fi on Android."),
                     w!("StickRelay"),
                     MB_OK,
                 );
@@ -546,10 +616,7 @@ impl Desktop {
                         "TCP 5555 is busy. Close the other listener and restart the receiver.",
                     );
                 } else {
-                    set_text(
-                        self.usb_note,
-                        "Connect a data cable and choose Set up USB. Approve USB debugging only on a trusted PC.",
-                    );
+                    self.start_usb(false);
                 }
                 self.show_waiting();
                 enable(self.test, true);
@@ -559,28 +626,34 @@ impl Desktop {
                 peer,
                 hz,
                 drops,
-            } => match watchdog.as_str() {
-                "armed" => {
-                    set_text(self.status, "Controller connected");
-                    let client = if peer == "127.0.0.1" || peer == "::1" {
-                        "USB or local sender"
-                    } else {
-                        &peer
-                    };
-                    set_text(
-                        self.detail,
-                        &format!("{client}\n{hz} updates/s  •  {drops} stale packets"),
-                    );
+            } => {
+                self.set_connected(watchdog == "armed");
+                match watchdog.as_str() {
+                    "armed" => {
+                        let local = matches!(peer.as_str(), "127.0.0.1" | "::1");
+                        set_text(
+                            self.status,
+                            if local {
+                                "USB connected"
+                            } else {
+                                "Wi-Fi connected"
+                            },
+                        );
+                        set_text(
+                            self.detail,
+                            &format!("{hz} updates/s  •  {drops} stale packets"),
+                        );
+                    }
+                    "neutral" => {
+                        set_text(self.status, "Waiting for input");
+                        set_text(
+                            self.detail,
+                            "Open StickRelay on Android to resume, or choose PC to reconnect.",
+                        );
+                    }
+                    _ => self.show_waiting(),
                 }
-                "neutral" => {
-                    set_text(self.status, "Waiting for input");
-                    set_text(
-                        self.detail,
-                        "The controller is at rest. Reopen the Android app to resume.",
-                    );
-                }
-                _ => self.show_waiting(),
-            },
+            }
         }
     }
 
@@ -588,16 +661,17 @@ impl Desktop {
         set_text(self.status, "Waiting for Android");
         set_text(
             self.detail,
-            "Open PC on Android. Choose Wi-Fi and compare codes with Review pair, or set up USB with a data cable.",
+            "Open PC on Android. Choose this PC for Wi-Fi or plug in a data cable and tap Use USB.",
         );
     }
 
     fn show_stopped(&mut self) {
+        self.set_connected(false);
         self.stopping = false;
         self.connections.stop_usb();
         enable(self.devices, false);
         set_text(self.devices, "Controllers");
-        set_text(self.usb, "Set up USB");
+        set_text(self.usb, "Check USB");
         set_text(
             self.usb_note,
             "Start the receiver to set up USB. Android requires USB debugging and a data cable.",

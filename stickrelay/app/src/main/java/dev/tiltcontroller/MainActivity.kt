@@ -1,5 +1,9 @@
 package dev.tiltcontroller
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
@@ -17,6 +21,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -26,8 +31,6 @@ import dev.tiltcontroller.transport.GamepadRumble
 import dev.tiltcontroller.transport.GamepadTransport
 import dev.tiltcontroller.transport.LinkStatus
 import dev.tiltcontroller.transport.PcEndpoint
-import dev.tiltcontroller.transport.androidAddress
-import dev.tiltcontroller.transport.discoverPcs
 
 class MainActivity : ComponentActivity(), SensorEventListener {
     private val preferences by lazy { ControllerPreferences(this) }
@@ -79,14 +82,23 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     private var settingsControl by mutableStateOf<Control?>(null)
     private val leftPulse = FullPressurePulse()
     private val rightPulse = FullPressurePulse()
+    private var resumed by mutableStateOf(false)
     private var showPcDialog by mutableStateOf(false)
     private var pcStatus by mutableStateOf(LinkStatus.OFFLINE)
     private var requestedPc by mutableStateOf<PcEndpoint?>(null)
     private var savedPc by mutableStateOf<PcEndpoint?>(null)
-    private var localAddress by mutableStateOf<String?>(null)
-    private var discoveryRunning by mutableStateOf(false)
-    private var discoveredPcs by mutableStateOf(emptyList<String>())
-    private var searchedPort by mutableStateOf<Int?>(null)
+    private var usbAttached by mutableStateOf(false)
+    private val usbState = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            val attached = intent.getBooleanExtra("connected", false) &&
+                intent.getBooleanExtra("configured", false) && intent.getBooleanExtra("adb", false)
+            if (usbAttached == attached) return
+            usbAttached = attached
+            val pc = requestedPc ?: return
+            if (!pc.wired) return // Never switch an active Wi-Fi session just because a cable was plugged in.
+            if (attached) transport.connect(pc) else transport.stop()
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -107,8 +119,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
         savedPc = preferences.loadPc()
         controllerId = trust.id
         requestedPc = savedPc?.takeIf {
-            if (it.wired) savedInstanceState?.getBoolean("gamepad.pcRequested") == true
-            else controllerId != null && trust.resume
+            trust.resume && (it.wired || controllerId != null)
         }
         state = ControllerState(sensorAvailable = rotationSensor != null).withSavedTargets()
         draft = savedInstanceState?.getString("gamepad.draft")?.let { layout ->
@@ -186,16 +197,12 @@ class MainActivity : ComponentActivity(), SensorEventListener {
             )
         }
         val endpoint = savedPc
-        if (showPcDialog && endpoint != null) {
+        if (showPcDialog && resumed && endpoint != null) {
             PcConnectionDialog(
                 initial = endpoint,
                 status = pcStatus,
                 canDisconnect = requestedPc != null,
-                searching = discoveryRunning,
-                discovered = discoveredPcs,
-                localAddress = localAddress,
-                searchedPort = searchedPort,
-                onSearch = ::findPcs,
+                usbAttached = usbAttached,
                 onConnect = ::connectPc,
                 pairingCode = pairingCode,
                 controllerId = controllerId,
@@ -249,8 +256,13 @@ class MainActivity : ComponentActivity(), SensorEventListener {
 
     override fun onResume() {
         super.onResume()
+        resumed = true
         updateSensor()
-        requestedPc?.let(transport::connect)
+        ContextCompat.registerReceiver(
+            this, usbState, IntentFilter("android.hardware.usb.action.USB_STATE"),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        requestedPc?.takeUnless { it.wired }?.let(transport::connect)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -266,6 +278,9 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     }
 
     override fun onPause() {
+        resumed = false
+        unregisterReceiver(usbState)
+        usbAttached = false
         stopSensor()
         state = state.releaseAll()
         leftPulse.update(0f)
@@ -285,7 +300,6 @@ class MainActivity : ComponentActivity(), SensorEventListener {
             outState.putString("controls.draft", encodeSettings(it.settings))
             outState.putString("gamepad.tiltTarget", it.tiltTarget.name)
         }
-        outState.putBoolean("gamepad.pcRequested", requestedPc != null)
         super.onSaveInstanceState(outState)
     }
 
@@ -311,7 +325,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     }
 
     private fun connectPc(endpoint: PcEndpoint) {
-        trust.resume = !endpoint.wired && controllerId != null
+        trust.resume = endpoint.wired || controllerId != null
         rememberPc(endpoint)
         transport.connect(endpoint)
     }
@@ -320,24 +334,6 @@ class MainActivity : ComponentActivity(), SensorEventListener {
         savedPc = endpoint
         requestedPc = endpoint
         preferences.savePc(endpoint)
-    }
-
-    private fun findPcs(port: Int) {
-        if (discoveryRunning) return
-        discoveryRunning = true
-        searchedPort = null
-        Thread({
-            val local = runCatching { androidAddress() }.getOrNull()
-            val results = runCatching { discoverPcs(port) }.getOrDefault(emptyList())
-            runOnUiThread {
-                if (!isDestroyed) {
-                    localAddress = local
-                    discoveredPcs = results
-                    searchedPort = port
-                    discoveryRunning = false
-                }
-            }
-        }, "controller-discovery").start()
     }
 
     private fun ControllerState.withSavedTargets() = copy(

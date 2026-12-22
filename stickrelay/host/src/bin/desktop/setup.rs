@@ -26,7 +26,7 @@ impl Wifi {
     pub fn message(self) -> &'static str {
         match self {
             Self::Public => {
-                "Public Wi-Fi. Enter the Android IP shown under PC → Wi-Fi. Allow only on a trusted LAN or use USB."
+                "Public Wi-Fi. Enter the Android IP from PC → Advanced. Only allow trusted networks."
             }
             Self::Device => {
                 "Public Wi-Fi rule saved. Enter the PC address on Android. Remove the rule if either IP changes."
@@ -36,7 +36,7 @@ impl Wifi {
                 "Private network. Click Allow Wi-Fi once to connect from your local subnet, or use USB."
             }
             Self::Repairable => {
-                "Enter the Android IP from PC → Wi-Fi below Fix Wi-Fi. Use only on trusted Wi-Fi."
+                "Enter the Android IP from PC → Advanced below Fix Wi-Fi. Use only on trusted Wi-Fi."
             }
             Self::Repaired => {
                 "Device rule saved. Enter this PC address on Android. Remove the rule if either IP changes."
@@ -44,9 +44,7 @@ impl Wifi {
             Self::Blocked => {
                 "Windows blocks this receiver. Review its inbound UDP rules in Firewall or use USB."
             }
-            Self::Ready => {
-                "Rule found. Select this PC on Android and compare codes under Review pair."
-            }
+            Self::Ready => "Wi-Fi allowed. For a new controller, compare codes under Review pair.",
             Self::Unknown => {
                 "Could not check the network. Join the same trusted Wi-Fi and retry. USB also works offline."
             }
@@ -156,7 +154,7 @@ fn inspect() -> Result<Wifi> {
     }
 }
 
-pub fn adb_path() -> Option<PathBuf> {
+pub fn adb_path(include_path: bool) -> Option<PathBuf> {
     let mut paths = Vec::new();
     if let Ok(exe) = env::current_exe() {
         paths.push(exe.with_file_name("platform-tools").join("adb.exe"));
@@ -169,7 +167,7 @@ pub fn adb_path() -> Option<PathBuf> {
     if let Some(local) = env::var_os("LOCALAPPDATA") {
         paths.push(PathBuf::from(local).join("Android/Sdk/platform-tools/adb.exe"));
     }
-    if let Some(path) = env::var_os("PATH") {
+    if include_path && let Some(path) = env::var_os("PATH") {
         paths.extend(env::split_paths(&path).map(|dir| dir.join("adb.exe")));
     }
     paths
@@ -197,6 +195,7 @@ pub enum Usb {
     Retry,
     Unauthorized,
     Multiple,
+    NotInstalled,
     Conflict,
     Error,
 }
@@ -204,18 +203,17 @@ pub enum Usb {
 impl Usb {
     pub fn message(self) -> &'static str {
         match self {
-            Self::Ready => {
-                "USB ready. On Android choose PC → USB → Connect. Leave the data cable connected."
-            }
+            Self::Ready => "USB ready. Choose Use USB on Android once. Keep the cable connected.",
             Self::Missing => {
                 "Get Android Platform Tools. Extract the platform-tools folder next to StickRelay, then retry."
             }
             Self::Retry => {
-                "Waiting for USB. Use a data cable and turn on USB debugging in Android Developer options."
+                "For USB, plug in a data cable and enable USB debugging in Android Developer options."
             }
             Self::Unauthorized => {
                 "Unlock Android and approve USB debugging for this computer. Retrying automatically."
             }
+            Self::NotInstalled => "Install StickRelay on the connected Android device.",
             Self::Multiple => {
                 "Several USB devices found. Leave just the phone you want to use plugged in."
             }
@@ -243,8 +241,8 @@ fn mapping(list: &str) -> Option<Usb> {
     None
 }
 
-pub fn usb() -> Usb {
-    let Some(adb) = adb_path() else {
+pub fn usb(include_path: bool) -> Usb {
+    let Some(adb) = adb_path(include_path) else {
         return Usb::Missing;
     };
     // -d selects only physical USB devices. Never replace another application's mapping.
@@ -252,6 +250,17 @@ pub fn usb() -> Usb {
         Ok(list) => {
             if let Some(status) = mapping(&list) {
                 return status;
+            }
+            // Only configure a tablet or phone with a StickRelay installation.
+            let installed =
+                ["dev.stickrelay.gamepad", "dev.tiltcontroller"]
+                    .iter()
+                    .any(|package| {
+                        run_adb(&adb, &["-d", "shell", "pm", "path", package])
+                            .is_ok_and(|output| output.starts_with("package:"))
+                    });
+            if !installed {
+                return Usb::NotInstalled;
             }
             if run_adb(
                 &adb,

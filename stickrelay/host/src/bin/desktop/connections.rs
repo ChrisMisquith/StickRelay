@@ -27,7 +27,12 @@ impl<T: Copy + Send + 'static> Probe<T> {
         }
     }
 
-    fn poll(&mut self, now: Instant, check: fn() -> T, failed: T) -> Option<T> {
+    fn poll(
+        &mut self,
+        now: Instant,
+        check: impl FnOnce() -> T + Send + 'static,
+        failed: T,
+    ) -> Option<T> {
         if let Some(rx) = &self.pending {
             let value = match rx.try_recv() {
                 Ok(status) => status,
@@ -54,6 +59,7 @@ pub(super) struct Connections {
     repair: Option<Repair>,
     usb: Probe<Usb>,
     usb_enabled: bool,
+    manual_usb: bool,
 }
 
 impl Connections {
@@ -63,11 +69,13 @@ impl Connections {
             repair: None,
             usb: Probe::new(),
             usb_enabled: false,
+            manual_usb: false,
         }
     }
 
     pub(super) fn stop_usb(&mut self) {
         self.usb_enabled = false;
+        self.manual_usb = false;
         self.usb = Probe::new();
     }
 }
@@ -215,13 +223,20 @@ impl Desktop {
     }
 
     pub(super) fn usb_action(&mut self) {
-        if self.connections.usb.last == Some(Usb::Missing) && setup::adb_path().is_none() {
+        if self.connections.usb.last == Some(Usb::Missing) && setup::adb_path(true).is_none() {
             self.open("https://developer.android.com/tools/releases/platform-tools");
         } else {
-            self.connections.usb_enabled = true;
-            self.connections.usb.due = Instant::now();
-            set_text(self.usb_note, "Checking USB cable and phone authorization…");
+            self.start_usb(true);
         }
+    }
+
+    pub(super) fn start_usb(&mut self, manual: bool) {
+        // Only search PATH after the user explicitly asks for a USB check.
+        self.connections.manual_usb = manual;
+        self.connections.usb_enabled = true;
+        self.connections.usb.due = Instant::now();
+        set_text(self.usb_note, "Checking USB cable and phone authorization…");
+        enable(self.usb, false);
     }
 
     pub(super) fn refresh_connections(&mut self) {
@@ -236,17 +251,31 @@ impl Desktop {
         if !self.connections.usb_enabled || self.stopping {
             return;
         }
-        if let Some(status) = self.connections.usb.poll(now, setup::usb, Usb::Error) {
+        let manual = self.connections.manual_usb;
+        if let Some(status) = self
+            .connections
+            .usb
+            .poll(now, move || setup::usb(manual), Usb::Error)
+        {
             self.connections.usb.due =
                 now + Duration::from_secs(if status == Usb::Ready { 5 } else { 2 });
             self.connections.usb_enabled =
                 !matches!(status, Usb::Error | Usb::Conflict | Usb::Missing);
-            set_text(self.usb_note, status.message());
+            let path_available =
+                status == Usb::Missing && !manual && setup::adb_path(true).is_some();
+            set_text(
+                self.usb_note,
+                if path_available {
+                    "Android tools found on PATH. Select Check USB to use them."
+                } else {
+                    status.message()
+                },
+            );
             set_text(
                 self.usb,
                 match status {
-                    Usb::Missing => "Get USB tools",
-                    Usb::Ready => "Check USB",
+                    Usb::Missing if !path_available => "Get USB tools",
+                    Usb::Ready | Usb::Retry | Usb::Missing => "Check USB",
                     _ => "Retry USB",
                 },
             );
@@ -276,16 +305,7 @@ impl Desktop {
         {
             self.connections.wifi.due = now + Duration::from_secs(20);
             self.refresh_address();
-            unsafe {
-                ShowWindow(
-                    self.android_ip,
-                    if matches!(status, Wifi::Public | Wifi::Repairable) {
-                        SW_SHOW
-                    } else {
-                        SW_HIDE
-                    },
-                );
-            }
+            self.show_android_ip();
             set_text(self.wifi_note, status.message());
             set_text(
                 self.wifi,
@@ -299,6 +319,17 @@ impl Desktop {
                 },
             );
             enable(self.wifi, true);
+        }
+    }
+
+    pub(super) fn show_android_ip(&self) {
+        let visible = self.expanded
+            && matches!(
+                self.connections.wifi.last,
+                Some(Wifi::Public | Wifi::Repairable)
+            );
+        unsafe {
+            ShowWindow(self.android_ip, if visible { SW_SHOW } else { SW_HIDE });
         }
     }
 

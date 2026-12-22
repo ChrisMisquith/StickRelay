@@ -10,10 +10,10 @@
     <a href="./LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0--only-167C65" alt="GPL-3.0-only" /></a>
   </p>
   <p>
-    <a href="https://github.com/ChrisMisquith/StickRelay/releases/download/stickrelay-v0.8.1/StickRelay-0.8.1.apk"><img src="https://img.shields.io/badge/Download-Android_APK-167C65?style=for-the-badge&logo=android&logoColor=white" alt="Download Android APK" /></a>
-    <a href="https://github.com/ChrisMisquith/StickRelay/releases/download/stickrelay-v0.8.1/StickRelay-0.8.1-windows-x64-setup.exe"><img src="https://img.shields.io/badge/Download-Windows_x64_Setup-315BB3?style=for-the-badge" alt="Download Windows x64 installer" /></a>
+    <a href="https://github.com/ChrisMisquith/StickRelay/releases/download/stickrelay-v0.8.2/StickRelay-0.8.2.apk"><img src="https://img.shields.io/badge/Download-Android_APK-167C65?style=for-the-badge&logo=android&logoColor=white" alt="Download Android APK" /></a>
+    <a href="https://github.com/ChrisMisquith/StickRelay/releases/download/stickrelay-v0.8.2/StickRelay-0.8.2-windows-x64-setup.exe"><img src="https://img.shields.io/badge/Download-Windows_x64_Setup-315BB3?style=for-the-badge" alt="Download Windows x64 installer" /></a>
   </p>
-  <p><a href="https://github.com/ChrisMisquith/StickRelay/releases/tag/stickrelay-v0.8.1">0.8.1 release &amp; checksums</a> · <a href="#quick-start">Quick start</a> · <a href="#build-from-source">Build from source</a></p>
+  <p><a href="https://github.com/ChrisMisquith/StickRelay/releases/tag/stickrelay-v0.8.2">0.8.2 release &amp; checksums</a> · <a href="#quick-start">Quick start</a> · <a href="#build-from-source">Build from source</a></p>
 </div>
 
 > **Upgrading from 0.7.x?** Update both apps for Wi-Fi. Pair once by comparing codes on the two screens. USB still works across versions.
@@ -22,12 +22,16 @@
 
 <table>
   <tr>
+    <td width="50%" align="center"><a href="./stickrelay/assets/connect.png"><img src="./stickrelay/assets/connect.png" width="400" alt="Android finds a nearby PC and detects the USB cable" /></a><br /><strong>Choose Wi-Fi or USB</strong></td>
+    <td width="50%" align="center"><a href="./stickrelay/assets/usb-connected.png"><img src="./stickrelay/assets/usb-connected.png" width="400" alt="USB connected on the Galaxy Tab S9 with an option to switch to Wi-Fi" /></a><br /><strong>Switch connections without re-pairing</strong></td>
+  </tr>
+  <tr>
     <td width="50%" align="center"><a href="./stickrelay/assets/driving.png"><img src="./stickrelay/assets/driving.png" width="400" alt="Galaxy Tab S9 running a driving layout with tilt switched off" /></a><br /><strong>360° touch wheel</strong></td>
     <td width="50%" align="center"><a href="./stickrelay/assets/wheel.png"><img src="./stickrelay/assets/wheel.png" width="400" alt="Wheel editor showing 180°, 270° and 360° travel and LS or RS" /></a><br /><strong>Choose travel and steering stick</strong></td>
   </tr>
   <tr>
     <td width="50%" align="center"><a href="./stickrelay/assets/tablet-editor.png"><img src="./stickrelay/assets/tablet-editor.png" width="400" alt="Add controls palette with tilt, wheel, slider and pedals" /></a><br /><strong>Build a layout</strong></td>
-    <td width="50%" align="center"><a href="./stickrelay/assets/receiver.png"><img src="./stickrelay/assets/receiver.png" width="245" alt="StickRelay showing the Public Wi-Fi device setup and USB options with the PC address hidden" /></a><br /><strong>Windows receiver</strong></td>
+    <td width="50%" align="center"><a href="./stickrelay/assets/receiver.png"><img src="./stickrelay/assets/receiver.png" width="400" alt="Windows receiver connected over Wi-Fi at 200 updates per second with setup collapsed" /></a><br /><strong>Compact Windows receiver</strong></td>
   </tr>
 </table>
 
@@ -71,7 +75,7 @@ Each snapshot includes the controls, positions, sizes, tilt target, response set
 
 ## Key features
 
-- **Pair once.** Compare codes to trust a controller, reconnect automatically and revoke individual devices from Windows.
+- **Connect automatically.** Discover nearby PCs, pair once over Wi-Fi or reconnect a USB cable. Revoke individual controllers from Windows.
 - **Steer three ways.** Use tilt, a horizontal slider or a touch wheel with 180°, 270° or 360° travel. Each can steer either stick.
 - **Save a layout per game.** Move or resize controls, switch trigger types and save presets. Round controls stay round.
 - **Tune input and feedback.** Adjust stick and trigger deadzones, full pressure thresholds and vibration. The default trigger reaches full pressure at 85% travel.
@@ -99,39 +103,41 @@ Android targets **200 snapshots per second** during streaming. That is a 5 ms se
 
 ## Quick start
 
-1. Close any running receiver. Install [Windows x64 Setup](https://github.com/ChrisMisquith/StickRelay/releases/download/stickrelay-v0.8.1/StickRelay-0.8.1-windows-x64-setup.exe) on Windows 10 or 11. If ViGEmBus is missing, leave the driver option selected and approve its separate installer. Open **StickRelay → Start receiver**.
-2. Install the [signed Android APK](https://github.com/ChrisMisquith/StickRelay/releases/download/stickrelay-v0.8.1/StickRelay-0.8.1.apk) on Android 8 or newer. Open **PC** in the toolbar and choose a connection below.
-3. Connect using one of the methods below, then tap **Play**. To test input on Windows, open **Game Controllers → Xbox 360 Controller → Properties → Test**. One controller can play at a time.
+1. Close any running receiver. Install [Windows x64 Setup](https://github.com/ChrisMisquith/StickRelay/releases/download/stickrelay-v0.8.2/StickRelay-0.8.2-windows-x64-setup.exe) on Windows 10 or 11. If ViGEmBus is missing, leave the driver option selected and approve its separate installer. Open **StickRelay**. The receiver starts automatically.
+2. Install the [signed Android APK](https://github.com/ChrisMisquith/StickRelay/releases/download/stickrelay-v0.8.2/StickRelay-0.8.2.apk) on Android 8 or newer. Open **PC** in the toolbar and choose a connection below.
+3. Connect using one of the methods below, then tap **Play**. Windows hides the setup controls while connected. Choose **Show setup** to bring them back. To test input on Windows, open **Game Controllers → Xbox 360 Controller → Properties → Test**. One controller can play at a time.
 
 ### Wi-Fi
 
-Connect both devices to the same trusted network. Choose **Allow Wi-Fi** on Windows if prompted on a Private network. On Android, select your PC or enter the IPv4 address shown in Windows, then tap **Pair**.
+Connect both devices to the same trusted network. Choose **Allow Wi-Fi** on Windows if prompted on a Private network. Open **PC** on Android. Nearby receivers appear automatically. Choose **Pair via Wi-Fi**, or choose the PC by address if several appear. For manual setup, open **Advanced** and enter the PC address shown in Windows.
 
 Click **Review pair** on Windows. Confirm on both screens **only if the codes match**. Android remembers one PC and reconnects when the app opens. **Disconnect** pauses automatic connection until you connect again.
 
 <details>
 <summary><strong>Public Wi-Fi, trusted controllers and unpairing</strong></summary>
 
-On trusted Wi-Fi classified as Public, **Allow device** accepts the Android IP shown under **PC → Wi-Fi**. This optional administrator-approved rule applies to the receiver on UDP 5555 and the two local IPv4 addresses. Enter the PC address manually if discovery fails. Use **Remove rule** if the addresses change. Forgetting a controller leaves the firewall rule in place. Networks that isolate clients can still prevent Wi-Fi connections. USB is available offline.
+On trusted Wi-Fi classified as Public, **Allow device** accepts the Android IP shown under **PC → Advanced**. This optional administrator-approved rule applies to the receiver on UDP 5555 and the two local IPv4 addresses. Enter the PC address manually if discovery fails. Use **Remove rule** if the addresses change. Forgetting a controller leaves the firewall rule in place. Networks that isolate clients can still prevent Wi-Fi connections. USB is available offline.
 
 **Fix Wi-Fi** — If Windows blocked the receiver on Public Wi-Fi, enter the Android IP below **Fix Wi-Fi**, click the button and review both addresses before approving Windows' administrator prompt. The receiver checks that both devices are on the same subnet. It excludes the Android address from the receiver’s automatic Public UDP block and adds a wireless allowance limited to those two addresses and UDP 5555. Pairing is still required. **Remove rule** restores the block and removes the allowance. Use it before switching networks or uninstalling. Custom blocks and managed policies require manual review.
 
-In the running Windows receiver, choose **Controllers → Forget** for the ID shown on Android. On Android, use **PC → Wi-Fi → Forget PC** to clear the saved identity. To pair again after revocation, clear the old pairing on both sides.
+In the running Windows receiver, choose **Controllers → Forget** for the ID shown on Android. On Android, use **PC → Advanced → Forget PC** to clear the saved identity. To pair again after revocation, clear the old pairing on both sides.
 
 </details>
 
 ### USB
 
-Connect a data cable, enable **Developer options → USB debugging** and authorize only your own PC. Click **Set up USB** on Windows. If prompted, extract [Android Platform Tools](https://developer.android.com/tools/releases/platform-tools) beside the app so it can find `platform-tools/adb.exe`. On Android, choose **PC → USB → Connect**.
+Connect a data cable, enable **Developer options → USB debugging** and authorize only your own PC. On Android, choose **PC → Use USB** once. StickRelay remembers your choice and reconnects when you plug the cable back in. Connecting a cable during Wi-Fi play leaves Wi-Fi active.
+
+Windows looks for [Android Platform Tools](https://developer.android.com/tools/releases/platform-tools) in the Android SDK or beside the receiver at `platform-tools/adb.exe`. If your installation is only on PATH, choose **Check USB**. Connect one authorized Android device at a time.
 
 > [!IMPORTANT]
-> The Android APK is release-signed. The Windows programs and installer are unsigned and may trigger an unknown publisher warning. Check the [SHA-256 checksums](https://github.com/ChrisMisquith/StickRelay/releases/tag/stickrelay-v0.8.1) before running them.
+> The Android APK is release-signed. The Windows programs and installer are unsigned and may trigger an unknown publisher warning. Check the [SHA-256 checksums](https://github.com/ChrisMisquith/StickRelay/releases/tag/stickrelay-v0.8.2) before running them.
 
 <details>
 <summary><strong>Upgrades, portable Windows ZIP and uninstall</strong></summary>
 
 - **Android** — The release ID is `dev.stickrelay.gamepad`. The older debug ID is `dev.tiltcontroller`. Layouts and presets are separate. Recreate any settings you want to keep before uninstalling the debug app. Future releases use the same release ID and signing key.
-- **Portable Windows** — Download the [ZIP](https://github.com/ChrisMisquith/StickRelay/releases/download/stickrelay-v0.8.1/StickRelay-0.8.1-windows-x64.zip), extract both executables together and open `stickrelay.exe`. Use both executables from the same ZIP.
+- **Portable Windows** — Download the [ZIP](https://github.com/ChrisMisquith/StickRelay/releases/download/stickrelay-v0.8.2/StickRelay-0.8.2-windows-x64.zip), extract both executables together and open `stickrelay.exe`. Use both executables from the same ZIP.
 - **Driver** — Setup checks for the ViGEmBus service and driver file. [ViGEmBus 1.22.0](https://github.com/nefarius/ViGEmBus/releases/tag/v1.22.0) is a separate, archived dependency. If installation was skipped or interrupted, rerun setup or install the driver manually. The optional Wi-Fi firewall rule depends on the receiver path. Use **Check Wi-Fi** again if you moved from the ZIP.
 - **Uninstall** — Close StickRelay and remove it from Windows **Settings → Apps**. The shared driver stays installed for other applications.
 
@@ -194,7 +200,7 @@ Open **Edit layout → Add controls → More** for **Xbox default** and **Drivin
 <details>
 <summary><strong>Troubleshooting and a PC-only demo</strong></summary>
 
-- **No PC listed?** Try **Find PC** or enter the address manually. Guest networks can isolate devices. Make sure both devices are running 0.8.1.
+- **No PC listed?** Leave **PC** open while the receiver starts. If discovery fails, use **Advanced** to enter the PC address and port. Guest networks can isolate devices. Make sure both devices are running 0.8.2.
 - **Firewall blocked?** Use **Check Wi-Fi**. The Private rule covers the local subnet on UDP 5555. The Public Wi-Fi rule is limited to a pair of local addresses. Moving the executable can require a new rule. Review explicit blocks in Windows Firewall.
 - **USB unavailable?** Check the data cable, debugging prompt and Platform Tools. Connect one USB device. Disable USB debugging when finished.
 - **No gamepad?** Check ViGEmBus and both Windows executables. Open `joy.cpl` to check input independently of the game.
